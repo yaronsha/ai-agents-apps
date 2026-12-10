@@ -37,7 +37,7 @@ data class FormPatch(
     set("weekdays", weekdays?.takeIf { it.isNotEmpty() }?.toSet(), r.weekdays) { r.copy(weekdays = it) }
     set("start", start?.let(::time), r.start) { r.copy(start = it) }
     set("end", end?.let(::time), r.end) { r.copy(end = it) }
-    set("startPercent", startPercent?.coerceIn(0, 100), r.startPercent) { r.copy(startPercent = it) }
+    set("startPercent", startPercent?.coerceIn(1, 100), r.startPercent) { r.copy(startPercent = it) }
     set("endPercent", endPercent?.coerceIn(0, 100), r.endPercent) { r.copy(endPercent = it) }
     set("ramp", ramp, r.ramp) { r.copy(ramp = it) }
     set("shutter", shutterId?.let(::listOf), r.deviceIds) { r.copy(deviceIds = it) }
@@ -65,6 +65,7 @@ class FormFiller(private val llm: LlmClient) {
     appendLine("then goes to 100% five minutes after the end time (fixed, not editable).")
     appendLine("Set only the fields the user mentions. Use null for everything else.")
     appendLine("Times are 24h HH:MM. Percent 0 = closed, 100 = open.")
+    appendLine("startPercent is never 0: the first step already opens the shutter a little.")
     appendLine("Days: SUN..SAT. In Israel weekdays / ימי חול / ימי עבודה = SUN, MON, TUE, WED, THU. Weekend / סוף שבוע = FRI, SAT. Every day = all seven.")
     appendLine("ramp: EASE_IN = gradual, slow at first (default). LINEAR = even steps.")
     appendLine("name: only if the user names the schedule.")

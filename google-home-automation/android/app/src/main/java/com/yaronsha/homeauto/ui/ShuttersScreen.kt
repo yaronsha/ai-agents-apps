@@ -62,8 +62,16 @@ class ShutterContext(
   fun automation(id: String) = automations.firstOrNull { it.id.id == id }
 }
 
+/** The sample app mixes a dark color scheme with light surfaces; force a consistent light scheme here. */
 @Composable
 fun ShuttersScreen(homeAppVM: HomeAppViewModel) {
+  MaterialTheme(colorScheme = androidx.compose.material3.lightColorScheme()) {
+    androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.background) { ShuttersContent(homeAppVM) }
+  }
+}
+
+@Composable
+private fun ShuttersContent(homeAppVM: HomeAppViewModel) {
   val context = LocalContext.current
   val structureVM = homeAppVM.selectedStructureVM.collectAsState().value
   var nav by remember { mutableStateOf<Nav>(Nav.List) }
@@ -83,7 +91,11 @@ fun ShuttersScreen(homeAppVM: HomeAppViewModel) {
         val rooms by remember(structure) { structure.rooms() }.collectAsState(initial = emptySet())
         val schedules = remember(structure) { mutableStateMapOf<String, ShutterSchedule?>() }
         LaunchedEffect(automations) {
-          automations.forEach { a -> schedules[a.id.id] = store.load(a)?.let(ShutterSchedule::fromSpec) }
+          automations.forEach { a ->
+            val spec = store.load(a)
+            if (spec == null) android.util.Log.i("HomeAuto", "no saved spec for ${a.id.id} \"${a.name}\"")
+            schedules[a.id.id] = spec?.let(ShutterSchedule::fromSpec)
+          }
         }
         val roomNames = rooms.associate { it.id to it.name }
         val shutters = devices.filter { it.has(WindowCoveringDevice) }
