@@ -305,14 +305,23 @@ def load_slakh() -> list[Track]:
     for meta_path in metas:
         folder = meta_path.parent
         meta = yaml.safe_load(meta_path.read_text())
-        stems = {k: v for k, v in meta.get("stems", {}).items() if v.get("audio_rendered", True)}
+        audio_dir = folder / meta.get("audio_dir", "stems")
+
+        def in_mix(key: str, info: dict) -> bool:
+            # BabySlakh writes audio_rendered: false for every stem even though the
+            # stems were rendered into mix.wav, so a stem file on disk wins.
+            if any((audio_dir / f"{key}{ext}").exists() for ext in (".wav", ".flac")):
+                return True
+            return bool(info.get("audio_rendered", False)) and not audio_dir.is_dir()
+
+        stems = {k: v for k, v in meta.get("stems", {}).items() if in_mix(k, v)}
         guitar = [k for k, v in stems.items() if v.get("inst_class") == "Guitar"]
         mix = folder / "mix.wav"
         if not guitar or not mix.exists():
             continue
         ref = []
         for k in guitar:
-            midi = folder / "MIDI" / f"{k}.mid"
+            midi = folder / meta.get("midi_dir", "MIDI") / f"{k}.mid"
             if midi.exists():
                 ref += _midi_notes(midi)
         tags = {"mix"}
@@ -324,7 +333,11 @@ def load_slakh() -> list[Track]:
 
 def _paired(folder: Path, dataset: str) -> list[Track]:
     tracks = []
-    for audio in sorted(p for p in folder.rglob("*") if p.suffix.lower() in AUDIO_EXTS):
+    # Skip our own bookkeeping folders (_archives keeps a copy of every downloaded
+    # file, so EGSet12 would otherwise list each track twice).
+    audios = (p for p in folder.rglob("*") if p.suffix.lower() in AUDIO_EXTS
+              and not any(part.startswith("_") for part in p.relative_to(folder).parent.parts))
+    for audio in sorted(audios):
         ref = None
         for ext, loader in ((".jams", load_jams), (".csv", load_csv)):
             label = audio.with_suffix(ext)

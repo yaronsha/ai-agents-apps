@@ -193,3 +193,46 @@ def test_songs_with_missing_tab_stay_listen_and_compare(tmp_path, monkeypatch, c
     songs.fetch()
     assert "https://example.org/a" in capsys.readouterr().err
     assert not (folder / "a.csv").exists()
+
+
+def test_paired_folder_ignores_archive_copies(tmp_path):
+    from benchmark.datasets import _paired
+
+    jams = {"annotations": [{"namespace": "note_midi", "annotation_metadata": {"data_source": "0"},
+                             "data": [{"time": 0.0, "duration": 0.5, "value": 40, "confidence": None}]}]}
+    for d in (tmp_path, tmp_path / "_archives"):
+        d.mkdir(exist_ok=True)
+        (d / "01.wav").write_bytes(b"")
+        (d / "01.jams").write_text(json.dumps(jams))
+    tracks = _paired(tmp_path, "egset12")
+    assert [t.id for t in tracks] == ["01"]
+    assert tracks[0].ref[0].string == 0 and tracks[0].ref[0].fret == 0
+
+
+def test_babyslakh_stems_on_disk_count_despite_audio_rendered_false(tmp_path, monkeypatch):
+    mido = pytest.importorskip("mido")
+    yaml = pytest.importorskip("yaml")
+    from benchmark.datasets import load_slakh
+
+    monkeypatch.setenv("GUITAR_TABBER_DATA", str(tmp_path))
+    track = tmp_path / "babyslakh" / "babyslakh_16k" / "Track00001"
+    (track / "stems").mkdir(parents=True)
+    (track / "MIDI").mkdir()
+    (track / "mix.wav").write_bytes(b"")
+    stems = {"S00": {"inst_class": "Guitar", "audio_rendered": False},   # rendered: file exists
+             "S01": {"inst_class": "Guitar", "audio_rendered": False},   # not in the mix
+             "S02": {"inst_class": "Piano", "audio_rendered": False}}
+    (track / "metadata.yaml").write_text(yaml.safe_dump({"audio_dir": "stems", "midi_dir": "MIDI", "stems": stems}))
+    for key, note in (("S00", 52), ("S01", 64), ("S02", 60)):
+        if key != "S01":
+            (track / "stems" / f"{key}.wav").write_bytes(b"")
+        mid = mido.MidiFile()
+        tr = mido.MidiTrack()
+        mid.tracks.append(tr)
+        tr += [mido.Message("note_on", note=note, velocity=90, time=0),
+               mido.Message("note_off", note=note, velocity=0, time=480)]
+        mid.save(track / "MIDI" / f"{key}.mid")
+    tracks = load_slakh()
+    assert len(tracks) == 1
+    assert [n.midi for n in tracks[0].ref] == [52.0]
+    assert "keys" in tracks[0].tags
