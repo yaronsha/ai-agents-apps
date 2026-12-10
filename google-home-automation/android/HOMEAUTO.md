@@ -20,6 +20,17 @@ Based on [google-home-api-sample-app-android](https://github.com/google-home/goo
    ```
 5. Run `./gradlew installDebug`.
 
+## CI
+
+`.github/workflows/google-home-automation-ci.yml` runs unit tests and builds a debug APK on PRs and pushes to `main` that touch `google-home-automation/`, and on demand (Actions, "Run workflow"). The repo is public, so the SDK (a release asset) and the APK (the artifact, since it holds the OpenAI key) are encrypted with `HOMEAUTO_CI_PASSPHRASE`. Download `homeauto-debug-apk` from the run, then:
+
+```
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in homeauto-debug.apk.enc -out homeauto-debug.apk
+adb install -r homeauto-debug.apk
+```
+
+Secrets: `HOMEAUTO_CI_PASSPHRASE`, `HOMEAUTO_DEBUG_KEYSTORE_B64` (base64 of `~/.android/debug.keystore`, SHA-1 must match the Android OAuth client), `HOMEAUTO_OPENAI_API_KEY`, `HOMEAUTO_WEB_CLIENT_ID_DEV`. SDK release: tag `homeauto-sdk-17.12.0`, asset `home-apis-sdk.zip.enc` (a zip whose root goes into `~/.m2/repository`). Bumping the SDK means a new release and a new `SDK_TAG`.
+
 ## Known
 
 - `goToLiftPercentage` actions come back with a `BlockedAction` **warning** (Google Home's script editor shows the same thing). The automation is still `isValid`.
