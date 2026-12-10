@@ -48,6 +48,7 @@ fun HomeAppViewModel.createExampleAutomation(context: Context, isPending: Mutabl
       // Names must be unique per structure; the example reuses the Google Home routine's name.
       val spec = AutomationSpec.parse(json).let { it.copy(metadata = it.metadata.copy(name = it.metadata.name.take(90) + " [app]")) }
       val created = createAutomationFromJson(structure, devices, spec.toJson())
+      SpecStore(context).put(created.id.id, spec)
       Log.i(TAG, "created ${created.id} valid=${created.isValid} issues=${created.validationIssues}")
       if (created.isValid) {
         MainActivity.showInfo(this, "Created \"${created.name}\"")

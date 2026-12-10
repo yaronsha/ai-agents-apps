@@ -7,6 +7,7 @@ import com.google.home.Structure
 import com.google.home.automation.Automation
 import com.google.home.matter.standard.WindowCoveringDevice
 import com.yaronsha.homeauto.AutomationTranslator
+import com.yaronsha.homeauto.SpecStore
 import com.yaronsha.homeauto.model.AutomationSpec
 import kotlinx.coroutines.flow.first
 
@@ -44,6 +45,7 @@ class TextToAutomation(
       try {
         val spec = AutomationSpec.parse(stripFences(raw))
         val created = structure.createAutomation(translator.translate(spec))
+        SpecStore(context).put(created.id.id, spec)
         Log.i(TAG, "created ${created.id} valid=${created.isValid} issues=${created.validationIssues}")
         return Result(created, spec, attempt)
       } catch (e: Exception) {
