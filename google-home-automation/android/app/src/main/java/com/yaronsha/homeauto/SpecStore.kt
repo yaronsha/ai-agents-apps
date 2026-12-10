@@ -13,9 +13,13 @@ class SpecStore(context: Context) {
   private val prefs = context.applicationContext.getSharedPreferences("homeauto_specs", Context.MODE_PRIVATE)
 
   suspend fun load(a: Automation): AutomationSpec? {
-    prefs.getString(a.id.id, null)?.let { json -> parse(json)?.let { return it } }
-    val remote = runCatching { a.getValue(KEY) }.getOrNull() ?: return null
-    return parse(remote)?.also { prefs.edit().putString(a.id.id, remote).apply() }
+    // Custom app data first (may have been edited on another phone); prefs as the fallback.
+    val remote = runCatching { a.getValue(KEY) }.getOrNull()
+    remote?.let(::parse)?.let { spec ->
+      prefs.edit().putString(a.id.id, remote).apply()
+      return spec
+    }
+    return prefs.getString(a.id.id, null)?.let(::parse)
   }
 
   suspend fun save(a: Automation, spec: AutomationSpec) {

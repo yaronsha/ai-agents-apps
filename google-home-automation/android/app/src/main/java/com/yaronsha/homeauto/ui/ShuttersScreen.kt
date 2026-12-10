@@ -111,7 +111,16 @@ private fun ShuttersContent(homeAppVM: HomeAppViewModel) {
           Nav.List -> ScheduleList(ctx, onOpen = { nav = Nav.Detail(it) }, onNew = { nav = it })
           is Nav.Detail -> {
             val a = ctx.automation(n.id)
-            if (a == null) nav = Nav.List else ScheduleDetail(ctx, a, onNavigate = { nav = it })
+            if (a != null) {
+              ScheduleDetail(ctx, a, onNavigate = { nav = it })
+            } else {
+              // Just saved: the automations flow may not have emitted it yet. Give up after a few seconds.
+              Text("Loading…", modifier = Modifier.padding(24.dp))
+              LaunchedEffect(n.id) {
+                kotlinx.coroutines.delay(5_000)
+                if (nav == n) nav = Nav.List
+              }
+            }
           }
           is Nav.Form -> ScheduleForm(ctx, n, onDone = { nav = it })
         }
