@@ -48,6 +48,5 @@ class ShutterScheduleTest {
         assertTrue(s("09:00", "08:00").errors().any { "after" in it })
         assertTrue(s().copy(weekdays = emptySet()).errors().isNotEmpty())
         assertTrue(s("05:00", "10:00").errors().any { "hours" in it })
-        assertTrue(s(sp = 0).errors().any { "above 0" in it })
     }
 }

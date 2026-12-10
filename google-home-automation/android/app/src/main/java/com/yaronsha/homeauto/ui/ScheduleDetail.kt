@@ -49,6 +49,7 @@ private const val TAG = "ScheduleDetail"
 @Composable
 fun ScheduleDetail(ctx: ShutterContext, a: Automation, onNavigate: (Nav) -> Unit) {
   val s = ctx.schedules[a.id.id]
+  val context = androidx.compose.ui.platform.LocalContext.current
   val scope = rememberCoroutineScope()
   var confirmDelete by remember { mutableStateOf(false) }
   var busy by remember { mutableStateOf(false) }
@@ -127,7 +128,7 @@ fun ScheduleDetail(ctx: ShutterContext, a: Automation, onNavigate: (Nav) -> Unit
             busy = true
             try {
               ctx.repo.delete(a)
-              MainActivity.showInfo(TAG, "Deleted \"${a.name}\"")
+              android.widget.Toast.makeText(context, "Deleted \"${a.name}\"", android.widget.Toast.LENGTH_SHORT).show()
               onNavigate(Nav.List)
             } catch (e: Exception) {
               MainActivity.showError(TAG, "Delete failed: ${e.message}")

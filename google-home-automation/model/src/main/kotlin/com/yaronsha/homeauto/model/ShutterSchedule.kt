@@ -36,7 +36,6 @@ data class ShutterSchedule(
         else if (minutes() > MAX_MINUTES) add("Ramp can be at most ${MAX_MINUTES / 60} hours")
         if (end.plusMinutes(intervalMinutes.toLong()).isBefore(end)) add("Final step would pass midnight")
         if (startPercent !in 0..100 || endPercent !in 0..100) add("Percentages must be 0–100")
-        if (startPercent == 0) add("Start % must be above 0 (a ramp never starts closed)")
     }
 
     private fun minutes(): Int = Duration.between(start, end).toMinutes().toInt()

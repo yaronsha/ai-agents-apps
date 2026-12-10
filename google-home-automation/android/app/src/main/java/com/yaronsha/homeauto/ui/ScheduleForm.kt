@@ -80,6 +80,9 @@ fun ScheduleForm(ctx: ShutterContext, form: Nav.Form, onDone: (Nav) -> Unit) {
   var aiFields by remember(form) { mutableStateOf(emptySet<String>()) }
   var picking by remember { mutableStateOf<String?>(null) }
   var busy by remember { mutableStateOf(false) }
+  var voice by remember(form) { mutableStateOf<VoiceBanner?>(null) }
+  val scroll = rememberScrollState()
+  val context = androidx.compose.ui.platform.LocalContext.current
   var hebrew by remember { mutableStateOf(true) }
   val scope = rememberCoroutineScope()
 
@@ -103,6 +106,8 @@ fun ScheduleForm(ctx: ShutterContext, form: Nav.Form, onDone: (Nav) -> Unit) {
     if (r.resultCode != Activity.RESULT_OK || heard.isNullOrBlank()) return@rememberLauncherForActivityResult
     scope.launch {
       busy = true
+      voice = VoiceBanner(heard, working = true)
+      scroll.animateScrollTo(0)
       try {
         val patch = FormFiller(LlmClients.default()).fill(heard, s, ctx.shutters)
         var (next, changed) = patch.applyTo(s)
@@ -112,9 +117,9 @@ fun ScheduleForm(ctx: ShutterContext, form: Nav.Form, onDone: (Nav) -> Unit) {
         startPct = next.startPercent.toString()
         endPct = next.endPercent.toString()
         aiFields = changed
-        MainActivity.showInfo(TAG, if (changed.isEmpty()) "Heard \"$heard\" but nothing to change" else "Filled from \"$heard\". Check, then Save.")
+        voice = VoiceBanner(heard, working = false, changed = changed)
       } catch (e: Exception) {
-        MainActivity.showError(TAG, "Voice fill failed: ${e.message}")
+        voice = VoiceBanner(heard, working = false, error = e.message ?: e.toString())
       } finally {
         busy = false
       }
@@ -129,7 +134,7 @@ fun ScheduleForm(ctx: ShutterContext, form: Nav.Form, onDone: (Nav) -> Unit) {
     if (taken) add("Another schedule already has this name")
   }
 
-  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+  Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       IconButton(onClick = { onDone(if (form.editId != null) Nav.Detail(form.editId) else Nav.List) }) {
         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
@@ -152,6 +157,8 @@ fun ScheduleForm(ctx: ShutterContext, form: Nav.Form, onDone: (Nav) -> Unit) {
         if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Default.Mic, "Speak")
       }
     }
+
+    voice?.let { VoiceBannerCard(it) }
 
     MarkedField("Name", s.name, mark("name", s.name != original.name), Modifier.fillMaxWidth()) {
       autoNamed = false
@@ -237,7 +244,7 @@ fun ScheduleForm(ctx: ShutterContext, form: Nav.Form, onDone: (Nav) -> Unit) {
             busy = true
             try {
               val saved = if (editing != null) ctx.repo.update(editing, ctx.devices, s) else ctx.repo.create(ctx.devices, s)
-              MainActivity.showInfo(TAG, "Saved \"${saved.name}\" · ${daysLabel(s.weekdays)} ${s.start}")
+              android.widget.Toast.makeText(context, "Saved \"${saved.name}\"", android.widget.Toast.LENGTH_LONG).show()
               onDone(Nav.Detail(saved.id.id))
             } catch (e: Exception) {
               MainActivity.showError(TAG, "Save failed: ${e.message}")
@@ -292,5 +299,35 @@ private fun TimeField(label: String, t: LocalTime, mark: Color?, modifier: Modif
   Box(modifier) {
     MarkedField(label, t.toString(), mark, Modifier.fillMaxWidth()) {}
     Box(Modifier.matchParentSize().clickable(onClick = onClick))
+  }
+}
+
+private val FIELD_NAMES = mapOf(
+  "name" to "name", "weekdays" to "days", "start" to "start time", "end" to "end time",
+  "startPercent" to "start %", "endPercent" to "end %", "ramp" to "ramp", "shutter" to "shutter",
+)
+
+data class VoiceBanner(val heard: String, val working: Boolean, val changed: Set<String> = emptySet(), val error: String? = null)
+
+@Composable
+private fun VoiceBannerCard(v: VoiceBanner) {
+  androidx.compose.material3.Card(
+    colors = androidx.compose.material3.CardDefaults.cardColors(
+      containerColor = if (v.error != null) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer),
+    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+  ) {
+    Column(Modifier.padding(12.dp)) {
+      Text("“${v.heard}”", fontWeight = FontWeight.SemiBold)
+      when {
+        v.working -> Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+          CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+          Text("  Understanding…")
+        }
+        v.error != null -> Text("Couldn't fill the form: ${v.error}", modifier = Modifier.padding(top = 4.dp))
+        v.changed.isEmpty() -> Text("Nothing to change in the form.", modifier = Modifier.padding(top = 4.dp))
+        else -> Text("Filled: ${v.changed.joinToString(", ") { FIELD_NAMES[it] ?: it }}. Highlighted below. Check, then Save.",
+          modifier = Modifier.padding(top = 4.dp))
+      }
+    }
   }
 }
