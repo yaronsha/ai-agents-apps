@@ -2,38 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/yaronsha/ai-agents-apps/google-home-automation/schema/automation.schema.json",
   "title": "AutomationSpec",
-  "description": "One Google Home automation, as produced by the LLM and consumed by the Kotlin translator (JSON -> Home APIs Automation DSL -> structure.createAutomation()). Shape follows the Google Home script editor YAML, restricted to what the Home APIs DSL can express. At runtime the app replaces $defs.DeviceId with an enum of device ids from the Discovery API.",
+  "description": "One Google Home automation: at a clock time (optionally on given weekdays), move window coverings to open percentages, with delays between steps. The app replaces $defs.DeviceId with an enum of window-covering device ids from the Discovery API before calling the LLM.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "metadata", "starters", "actions"],
+  "required": ["version", "metadata", "starter", "actions"],
   "properties": {
     "version": { "const": 1 },
-    "metadata": { "$ref": "#/$defs/Metadata" },
-    "starters": {
-      "description": "Any one of these fires the automation. 1 starter -> starter<_>(); several -> select { ... }.",
-      "type": "array",
-      "minItems": 1,
-      "items": { "$ref": "#/$defs/Starter" }
-    },
-    "conditions": {
-      "description": "All must be true (implicit AND). Use and/or/not for anything else. Omit or [] for none.",
-      "type": "array",
-      "items": { "$ref": "#/$defs/Condition" }
-    },
-    "suppressFor": {
-      "description": "Ignore re-triggers for this long after a run (DSL suppressFor). ISO-8601 duration.",
-      "$ref": "#/$defs/Duration"
-    },
-    "actions": {
-      "description": "Executed in order (DSL sequential). Use a parallel action to fan out.",
-      "type": "array",
-      "minItems": 1,
-      "items": { "$ref": "#/$defs/Action" }
-    }
-  },
-
-  "$defs": {
-    "Metadata": {
+    "metadata": {
       "type": "object",
       "additionalProperties": false,
       "required": ["name"],
@@ -42,303 +17,70 @@
         "description": { "type": "string", "maxLength": 1000 }
       }
     },
-
-    "DeviceId": {
-      "description": "HomeDevice.id from the Discovery API. Replaced at runtime by { \"enum\": [<ids>] }.",
-      "type": "string",
-      "minLength": 1
-    },
-    "DeviceIds": {
-      "type": "array",
-      "minItems": 1,
-      "uniqueItems": true,
-      "items": { "$ref": "#/$defs/DeviceId" }
-    },
-    "Duration": {
-      "description": "ISO-8601 duration, java.time.Duration.parse() compatible. e.g. PT30S, PT5M, PT1H30M.",
-      "type": "string",
-      "pattern": "^PT(?=\\d)(\\d+H)?(\\d+M)?(\\d+S)?$"
-    },
-    "SignedDuration": {
-      "description": "ISO-8601 duration, may be negative. e.g. -PT15M (before), PT30M (after).",
-      "type": "string",
-      "pattern": "^-?PT(?=\\d)(\\d+H)?(\\d+M)?(\\d+S)?$"
-    },
-    "ClockTime": {
-      "description": "24h local time HH:MM in the structure's time zone.",
-      "type": "string",
-      "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
-    },
-    "TimeOfDay": {
-      "description": "Clock time HH:MM, or a solar event.",
-      "anyOf": [
-        { "$ref": "#/$defs/ClockTime" },
-        { "enum": ["sunrise", "sunset"] }
-      ]
-    },
-    "Weekdays": {
-      "description": "Restrict to these days. Omit for every day.",
-      "type": "array",
-      "minItems": 1,
-      "maxItems": 7,
-      "uniqueItems": true,
-      "items": { "enum": ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"] }
-    },
-
-    "StateAttribute": {
-      "description": "Readable device state, in user units. The translator maps each to a Matter trait attribute: OnOff.onOff (bool); BooleanState.stateValue (bool, contact sensor: false = open); OccupancySensing.occupied (bool, from occupancy bitmap); LevelControl.brightnessPercent (0-100, from currentLevel 0-254); WindowCovering.openPercent (0-100, from 10000 - currentPositionLiftPercent100ths); TemperatureMeasurement.celsius (from measuredValue / 100).",
-      "enum": [
-        "OnOff.onOff",
-        "BooleanState.stateValue",
-        "OccupancySensing.occupied",
-        "LevelControl.brightnessPercent",
-        "WindowCovering.openPercent",
-        "TemperatureMeasurement.celsius"
-      ]
-    },
-    "Comparison": {
-      "enum": ["eq", "ne", "gt", "gte", "lt", "lte"]
-    },
-    "StateValue": {
-      "description": "boolean for OnOff/BooleanState/Occupancy attributes, number otherwise.",
-      "type": ["boolean", "number"]
-    },
-
-    "Starter": {
-      "anyOf": [
-        { "$ref": "#/$defs/TimeScheduleStarter" },
-        { "$ref": "#/$defs/SolarScheduleStarter" },
-        { "$ref": "#/$defs/DeviceStateStarter" },
-        { "$ref": "#/$defs/ManualStarter" }
-      ]
-    },
-    "TimeScheduleStarter": {
-      "description": "Clock time. No weekdays -> Time.ScheduledTimeEvent.clockTime; with weekdays -> Time.RecurringClockTimeScheduledEvent cron. Needs a street address on the structure.",
+    "starter": {
+      "description": "No weekdays -> Time.ScheduledTimeEvent.clockTime (daily); with weekdays -> Time.RecurringClockTimeScheduledEvent cron. Needs a street address on the structure.",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "at"],
       "properties": {
         "type": { "const": "time.schedule" },
-        "at": { "$ref": "#/$defs/ClockTime" },
-        "weekdays": { "$ref": "#/$defs/Weekdays" }
+        "at": {
+          "description": "24h local time HH:MM.",
+          "type": "string",
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+        },
+        "weekdays": {
+          "description": "Omit for every day.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 7,
+          "uniqueItems": true,
+          "items": { "enum": ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"] }
+        }
       }
     },
-    "SolarScheduleStarter": {
-      "description": "Sunrise/sunset +/- offset. No weekdays -> Time.ScheduledTimeEvent.solarTime; with weekdays -> Time.RecurringSolarTimeScheduledEvent. Needs a street address on the structure.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["type", "event"],
-      "properties": {
-        "type": { "const": "time.solar" },
-        "event": { "enum": ["sunrise", "sunset"] },
-        "offset": { "$ref": "#/$defs/SignedDuration" },
-        "weekdays": { "$ref": "#/$defs/Weekdays" }
+    "actions": {
+      "description": "Executed in order.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "anyOf": [
+          { "$ref": "#/$defs/OpenCloseCommand" },
+          { "$ref": "#/$defs/DelayAction" }
+        ]
       }
-    },
-    "DeviceStateStarter": {
-      "description": "Fires when the attribute's trait reports a change and the comparison holds. Translates to starter<_>(device, DeviceType, Trait) + condition on the starter node; 'for' becomes condition.forDuration.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["type", "device", "attribute", "op", "value"],
-      "properties": {
-        "type": { "const": "device.state" },
-        "device": { "$ref": "#/$defs/DeviceId" },
-        "attribute": { "$ref": "#/$defs/StateAttribute" },
-        "op": { "$ref": "#/$defs/Comparison" },
-        "value": { "$ref": "#/$defs/StateValue" },
-        "for": { "$ref": "#/$defs/Duration" }
-      }
-    },
-    "ManualStarter": {
-      "description": "Runnable from the app (DSL manualStarter()). Combine with other starters freely.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["type"],
-      "properties": {
-        "type": { "const": "manual" }
-      }
-    },
-
-    "Condition": {
-      "anyOf": [
-        { "$ref": "#/$defs/DeviceStateCondition" },
-        { "$ref": "#/$defs/TimeBetweenCondition" },
-        { "$ref": "#/$defs/AndCondition" },
-        { "$ref": "#/$defs/OrCondition" },
-        { "$ref": "#/$defs/NotCondition" }
-      ]
-    },
-    "DeviceStateCondition": {
-      "description": "stateReader<_>(device, DeviceType, Trait) + expression. 'for' -> condition.forDuration (top level only).",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["type", "device", "attribute", "op", "value"],
-      "properties": {
-        "type": { "const": "device.state" },
-        "device": { "$ref": "#/$defs/DeviceId" },
-        "attribute": { "$ref": "#/$defs/StateAttribute" },
-        "op": { "$ref": "#/$defs/Comparison" },
-        "value": { "$ref": "#/$defs/StateValue" },
-        "for": { "$ref": "#/$defs/Duration" }
-      }
-    },
-    "TimeBetweenCondition": {
-      "description": "Current time within [after, before); wraps midnight if after > before. stateReader<_>(structure, Structure, Time) + currentTime.between(...).",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["type", "after", "before"],
-      "properties": {
-        "type": { "const": "time.between" },
-        "after": { "$ref": "#/$defs/TimeOfDay" },
-        "before": { "$ref": "#/$defs/TimeOfDay" }
-      }
-    },
-    "AndCondition": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["type", "conditions"],
-      "properties": {
-        "type": { "const": "and" },
-        "conditions": { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/Condition" } }
-      }
-    },
-    "OrCondition": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["type", "conditions"],
-      "properties": {
-        "type": { "const": "or" },
-        "conditions": { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/Condition" } }
-      }
-    },
-    "NotCondition": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["type", "condition"],
-      "properties": {
-        "type": { "const": "not" },
-        "condition": { "$ref": "#/$defs/Condition" }
-      }
-    },
-
-    "Action": {
-      "anyOf": [
-        { "$ref": "#/$defs/OnOffCommand" },
-        { "$ref": "#/$defs/ToggleCommand" },
-        { "$ref": "#/$defs/BrightnessCommand" },
-        { "$ref": "#/$defs/ColorTemperatureCommand" },
-        { "$ref": "#/$defs/OpenCloseCommand" },
-        { "$ref": "#/$defs/StopMotionCommand" },
-        { "$ref": "#/$defs/DelayAction" },
-        { "$ref": "#/$defs/NotificationAction" },
-        { "$ref": "#/$defs/BroadcastAction" },
-        { "$ref": "#/$defs/ParallelAction" }
-      ]
-    },
-    "OnOffCommand": {
-      "description": "OnOff.on() / OnOff.off(). Multiple devices run in parallel.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["type", "devices", "on"],
-      "properties": {
-        "type": { "const": "device.command.OnOff" },
-        "devices": { "$ref": "#/$defs/DeviceIds" },
-        "on": { "type": "boolean" }
-      }
-    },
-    "ToggleCommand": {
-      "description": "OnOff.toggle().",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["type", "devices"],
-      "properties": {
-        "type": { "const": "device.command.Toggle" },
-        "devices": { "$ref": "#/$defs/DeviceIds" }
-      }
-    },
-    "BrightnessCommand": {
-      "description": "LevelControl.moveToLevelWithOnOff(level = round(percent * 2.54)).",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["type", "devices", "brightnessPercent"],
-      "properties": {
-        "type": { "const": "device.command.Brightness" },
-        "devices": { "$ref": "#/$defs/DeviceIds" },
-        "brightnessPercent": { "type": "integer", "minimum": 1, "maximum": 100 }
-      }
-    },
-    "ColorTemperatureCommand": {
-      "description": "ColorControl.moveToColorTemperature(mireds = 1_000_000 / kelvin).",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["type", "devices", "kelvin"],
-      "properties": {
-        "type": { "const": "device.command.ColorTemperature" },
-        "devices": { "$ref": "#/$defs/DeviceIds" },
-        "kelvin": { "type": "integer", "minimum": 1500, "maximum": 9000 }
-      }
+    }
+  },
+  "$defs": {
+    "DeviceId": {
+      "description": "HomeDevice.id from the Discovery API. Replaced at runtime by { \"enum\": [<window covering ids>] }.",
+      "type": "string",
+      "minLength": 1
     },
     "OpenCloseCommand": {
-      "description": "Window coverings. 100 -> WindowCovering.upOrOpen(); 0 -> downOrClose(); else goToLiftPercentage(liftPercent100ths = (100 - openPercent) * 100) since Matter uses 0 = fully open.",
+      "description": "100 -> WindowCovering.upOrOpen(); 0 -> downOrClose(); else goToLiftPercentage((100 - openPercent) * 100), since Matter uses 0 = fully open. Several devices run in parallel.",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "devices", "openPercent"],
       "properties": {
         "type": { "const": "device.command.OpenClose" },
-        "devices": { "$ref": "#/$defs/DeviceIds" },
+        "devices": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/DeviceId" }
+        },
         "openPercent": { "type": "integer", "minimum": 0, "maximum": 100 }
       }
     },
-    "StopMotionCommand": {
-      "description": "WindowCovering.stopMotion().",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["type", "devices"],
-      "properties": {
-        "type": { "const": "device.command.StopMotion" },
-        "devices": { "$ref": "#/$defs/DeviceIds" }
-      }
-    },
     "DelayAction": {
-      "description": "delayFor(Duration).",
+      "description": "delayFor(Duration). ISO-8601, e.g. PT5M, PT30S, PT1H.",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "for"],
       "properties": {
         "type": { "const": "time.delay" },
-        "for": { "$ref": "#/$defs/Duration" }
-      }
-    },
-    "NotificationAction": {
-      "description": "action(structure) { command(Notification.sendNotifications(title) { body = ... }) }.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["type", "title"],
-      "properties": {
-        "type": { "const": "home.notification" },
-        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
-        "body": { "type": "string", "maxLength": 500 }
-      }
-    },
-    "BroadcastAction": {
-      "description": "AssistantBroadcast.broadcast(message). No devices -> whole structure; otherwise on those speakers.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["type", "message"],
-      "properties": {
-        "type": { "const": "assistant.broadcast" },
-        "message": { "type": "string", "minLength": 1, "maxLength": 300 },
-        "devices": { "$ref": "#/$defs/DeviceIds" }
-      }
-    },
-    "ParallelAction": {
-      "description": "parallel { ... }: children start together.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["type", "actions"],
-      "properties": {
-        "type": { "const": "parallel" },
-        "actions": { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/Action" } }
+        "for": { "type": "string", "pattern": "^PT(?=\\d)(\\d+H)?(\\d+M)?(\\d+S)?$" }
       }
     }
   }
