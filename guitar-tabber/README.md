@@ -69,6 +69,30 @@ E|-----------|
 
 A `.tab.txt` file is also written beside the input (or to `-o`).
 
+## Benchmark: compare music-to-tab engines on real recordings
+
+`benchmark/` scores any engine (the built-in ones, a Python plug-in, or a
+folder of predictions from a model in another environment) on real guitar
+recordings with string/fret labels, and prints one comparison table. Metric
+definitions and rules: [`benchmark/METRICS.md`](benchmark/METRICS.md).
+
+```bash
+pip install -r benchmark/requirements.txt
+export GUITAR_TABBER_DATA=~/guitar-tabber-data      # where datasets go
+
+python -m benchmark download guitarset              # ~700 MB, CC BY 4.0
+python -m benchmark download musdb18 babyslakh egset12   # band backings, full mixes, electric solos
+
+python -m benchmark run --dataset guitarset --split test --engine basic-pitch --engine pyin
+python -m benchmark run --dataset guitarset-mix --split test --input both --device mps \
+    --engine basic-pitch --engine predictions:~/preds/yourmt3
+python -m benchmark run --dataset songs --engine basic-pitch   # your YouTube songs + tabs
+python -m benchmark report --write results.md                  # every saved run in one table
+```
+
+Synthetic tunes need FluidSynth and a General MIDI soundfont
+(`brew install fluid-synth` on macOS, then `export GUITAR_TABBER_SOUNDFONT=/path/to/FluidR3_GM.sf2`).
+
 ## Synthetic end-to-end test (no real guitar file needed)
 
 ```bash

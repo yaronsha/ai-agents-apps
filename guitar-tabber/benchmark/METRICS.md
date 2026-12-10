@@ -7,13 +7,13 @@ tracks, and results land in one comparable table.
 ## Note matching
 
 A reference note and an estimated note can match only one-to-one. Matching is a
-**maximum bipartite matching** (as in `mir_eval.transcription`), so a greedy
+**maximum bipartite matching** (as in `mir_eval.transcription`, including its rounding of time differences to 0.1 ms; `note_f1`, `note_off_f1` and `onset_f1` agree with mir_eval exactly), so a greedy
 order can never cost an engine a hit.
 
 | constant | value | meaning |
 |---|---|---|
 | onset tolerance | 50 ms | \|ref onset − est onset\| ≤ 50 ms |
-| pitch tolerance | 50 cents | \|ref MIDI − est MIDI\| < 0.5 |
+| pitch tolerance | 50 cents | \|ref MIDI − est MIDI\| ≤ 0.5 |
 | offset tolerance | max(50 ms, 20% of ref duration) | only for `note_off_f1` |
 | frame hop | 10 ms | frame-level metrics |
 | chord window | 50 ms | notes starting this close are one hand shape (`playable`) |
@@ -25,6 +25,7 @@ order can never cost an engine a hit.
 |---|---|---|
 | `onset_f1` | onset matches, any pitch | rhythm / note splitting (re-plucks, fast runs) |
 | `note_f1` | onset **and** pitch match | **primary pitch metric** (= mir_eval "Onset F1", no offset) |
+| `note_p`, `note_r` | precision / recall of `note_f1` | `1 − note_p` = ghost notes (e.g. bleed in a separated stem) |
 | `note_off_f1` | onset, pitch and offset match | note lengths (let-ring vs. muted) |
 | `chroma_f1` | onset and pitch class match (octave ignored) | `chroma_f1 − note_f1` = octave errors |
 | `tab_f1` | onset **and** same string **and** same fret | **primary tab metric**: what the user reads |
@@ -57,7 +58,26 @@ the results JSON, so pooled (micro) numbers can be recomputed.
 | `guitarset-mix` | GuitarSet guitar laid over MUSDB18 drums + bass + vocals at a fixed SNR (default 0 dB) | GuitarSet string + fret | CC BY 4.0 + MUSDB18 non-commercial |
 | `slakh` | BabySlakh (20 songs) or full Slakh2100: full multi-instrument mixes | guitar MIDI pitches (no strings) | CC BY 4.0 |
 | `egset12` | 12 real electric guitar solos | JAMS (string + fret when present) | CC BY 4.0 |
+| `songs` | real songs from YouTube (your song list), clipped to the tabbed passage | a well-rated published Guitar Pro tab, auto-aligned to the recording (approximate, see below) | yours, stays local |
 | `custom:DIR` | your own recordings (`song.wav` + `song.jams` or `song.csv`) | whatever the file gives | yours |
+
+**Training-data leakage.** Many candidate models were trained on GuitarSet
+(basic-pitch, TabCNN, FretNet, Guitab, YourMT3+) and some on Slakh. Every
+engine declares `trained_on`; table cells where the engine has seen the
+dataset are marked †. Pick winners on unseen data: `egset12`, `songs`,
+`custom`, and `synthetic`.
+
+**Real songs and their answer keys.** `python -m benchmark songs` downloads each
+song in the list, reads its tab (Guitar Pro 3/4/5, or CSV), unrolls repeats,
+and aligns it to the recording with chroma + attack DTW, snapping notes to
+detected attacks. `python -m benchmark align-check` measures that alignment on
+time-warped synthetic tunes (late start, 12% slower, rubato): on the current
+code 59–96% of onsets land within 50 ms, median error 10–36 ms, worst on long
+runs of one repeated note. So song scores have a ceiling below 1.0 that is
+the same for every engine: compare engines on songs, don't read the absolute
+numbers as accuracy. Songs with no tab run as listen-and-compare: the report
+shows how much engines agree and writes each engine's tab to
+`results/tabs/<song>/`.
 
 **Splits (GuitarSet and GuitarSet-mix):** `dev` = players 00–04, `test` =
 player 05, `all`. Tune pipelines on `dev`; report `test` so nobody overfits

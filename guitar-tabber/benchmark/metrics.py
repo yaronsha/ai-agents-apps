@@ -13,7 +13,7 @@ from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import maximum_bipartite_matching
 
 ONSET_TOL = 0.05  # seconds (mir_eval default)
-PITCH_TOL = 0.5  # semitones = 50 cents (mir_eval default)
+PITCH_TOL = 0.5  # semitones = 50 cents, inclusive (mir_eval default)
 OFFSET_RATIO = 0.2  # offset tolerance = max(OFFSET_MIN_TOL, 0.2 * ref duration)
 OFFSET_MIN_TOL = 0.05
 FRAME_HOP = 0.01  # seconds per frame for frame-level metrics
@@ -46,10 +46,10 @@ def _match(ref: list[TabNote], est: list[TabNote], same) -> int:
     order = np.argsort(e_on)
     rows, cols = [], []
     for i, r in enumerate(ref):
-        lo = np.searchsorted(e_on[order], r.onset - ONSET_TOL - 1e-9, "left")
-        hi = np.searchsorted(e_on[order], r.onset + ONSET_TOL + 1e-9, "right")
+        lo = np.searchsorted(e_on[order], r.onset - ONSET_TOL - 1e-4, "left")
+        hi = np.searchsorted(e_on[order], r.onset + ONSET_TOL + 1e-4, "right")
         for j in order[lo:hi]:
-            if abs(e_on[j] - r_on[i]) <= ONSET_TOL + 1e-9 and same(r, est[j]):
+            if _close(e_on[j] - r_on[i], ONSET_TOL) and same(r, est[j]):
                 rows.append(i)
                 cols.append(j)
     if not rows:
@@ -58,18 +58,23 @@ def _match(ref: list[TabNote], est: list[TabNote], same) -> int:
     return int((maximum_bipartite_matching(graph, perm_type="column") >= 0).sum())
 
 
+def _close(diff: float, tol: float) -> bool:
+    """mir_eval rounds time differences to 4 decimals before comparing."""
+    return round(abs(diff), 4) <= tol
+
+
 def _pitch_ok(r: TabNote, e: TabNote) -> bool:
-    return abs(r.midi - e.midi) < PITCH_TOL + 1e-9
+    return abs(r.midi - e.midi) <= PITCH_TOL + 1e-9
 
 
 def _offset_ok(r: TabNote, e: TabNote) -> bool:
     tol = max(OFFSET_MIN_TOL, OFFSET_RATIO * (r.offset - r.onset))
-    return _pitch_ok(r, e) and abs(r.offset - e.offset) <= tol + 1e-9
+    return _pitch_ok(r, e) and _close(r.offset - e.offset, tol)
 
 
 def _chroma_ok(r: TabNote, e: TabNote) -> bool:
     d = abs(r.midi - e.midi) % 12
-    return min(d, 12 - d) < PITCH_TOL + 1e-9
+    return min(d, 12 - d) <= PITCH_TOL + 1e-9
 
 
 def _tab_ok(r: TabNote, e: TabNote) -> bool:
@@ -157,6 +162,7 @@ def playability(est: list[TabNote]) -> tuple[int, int]:
 
 def score_track(ref: list[TabNote], est: list[TabNote]) -> TrackScore:
     ref_tab = [n for n in ref if n.has_tab]
+    # An estimated note without string/fret is a tab miss, so it stays in the count
     est_tab = [n for n in est if n.has_tab] if ref_tab else []
     tab_frames = (0, 0, 0)
     if ref_tab:
@@ -169,7 +175,7 @@ def score_track(ref: list[TabNote], est: list[TabNote]) -> TrackScore:
         note_offset_hits=_match(ref, est, _offset_ok),
         chroma_hits=_match(ref, est, _chroma_ok),
         n_ref_tab=len(ref_tab),
-        n_est_tab=len(est_tab),
+        n_est_tab=len(est) if ref_tab else 0,
         tab_hits=_match(ref_tab, est_tab, _tab_ok),
         tab_note_hits=_match(ref_tab, est_tab, _pitch_ok),
         frame_pitch=_frame_counts(ref, est, key=lambda n: int(round(n.midi))),
@@ -195,13 +201,16 @@ def track_metrics(s: TrackScore) -> dict[str, float | None]:
     for name, get in METRICS.items():
         c = get(s)
         out[name] = None if c is None else prf(*c)[2]
+    p, r, _ = prf(s.note_hits, s.n_ref, s.n_est)
+    out["note_p"] = p if s.n_est else None
+    out["note_r"] = r
     out["tdr"] = s.tab_hits / s.tab_note_hits if s.tab_note_hits else None
     ok, total = s.playable
     out["playable"] = ok / total if total else None
     return out
 
 
-EXTRA = ("tdr", "playable")
+EXTRA = ("note_p", "note_r", "tdr", "playable")
 ALL_METRICS = tuple(METRICS) + EXTRA
 
 

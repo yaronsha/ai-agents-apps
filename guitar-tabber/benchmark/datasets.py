@@ -1,0 +1,382 @@
+"""Benchmark datasets: download, load reference notes, tag texture.
+
+Everything lands under the data folder (``$GUITAR_TABBER_DATA`` or
+``~/guitar-tabber-data``). Licences are listed in METRICS.md.
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+import urllib.request
+import zipfile
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+from .metrics import TabNote
+
+ROOT = Path(__file__).resolve().parents[1]
+OPEN_STRING_MIDI = (40, 45, 50, 55, 59, 64)
+AUDIO_EXTS = (".wav", ".flac", ".mp3", ".m4a", ".ogg", ".aiff")
+
+
+def data_dir() -> Path:
+    return Path(os.environ.get("GUITAR_TABBER_DATA", Path.home() / "guitar-tabber-data")).expanduser()
+
+
+@dataclass
+class Track:
+    id: str
+    dataset: str
+    audio: Path
+    ref: list[TabNote] | None  # None = no answer key (listen-and-compare only)
+    tags: set[str] = field(default_factory=set)
+
+
+# ---------------------------------------------------------------- downloading
+
+ZENODO = {
+    "guitarset": ("3371780", ["annotation.zip", "audio_mono-mic.zip"]),
+    "guitarset-pickup": ("3371780", ["audio_mono-pickup_mix.zip"]),
+    "egset12": ("11406378", None),  # None = every file of the record
+    "babyslakh": ("4603870", ["babyslakh_16k.tar.gz"]),
+    "musdb18": ("1117372", ["musdb18.zip"]),
+}
+
+
+def _fetch(url: str, dest: Path) -> None:
+    if dest.exists():
+        print(f"  have {dest.name}")
+        return
+    tmp = dest.with_suffix(dest.suffix + ".part")
+    print(f"  downloading {url}")
+    with urllib.request.urlopen(url) as resp, open(tmp, "wb") as out:
+        total = int(resp.headers.get("Content-Length") or 0)
+        done = 0
+        while chunk := resp.read(1 << 20):
+            out.write(chunk)
+            done += len(chunk)
+            if total:
+                print(f"\r  {done / total:6.1%} of {total / 1e6:.0f} MB", end="", file=sys.stderr)
+    print(file=sys.stderr)
+    tmp.rename(dest)
+
+
+def _unpack(archive: Path, into: Path) -> None:
+    marker = into / f".unpacked-{archive.name}"
+    if marker.exists():
+        return
+    print(f"  unpacking {archive.name}")
+    into.mkdir(parents=True, exist_ok=True)
+    if archive.suffix == ".zip":
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(into)
+    elif archive.name.endswith((".tar.gz", ".tgz")):
+        with tarfile.open(archive) as t:
+            t.extractall(into, filter="data")
+    else:
+        return
+    marker.touch()
+
+
+def download(name: str) -> Path:
+    """Download and unpack a dataset; returns its folder."""
+    record, names = ZENODO[name]
+    folder = data_dir() / name.split("-")[0]
+    folder.mkdir(parents=True, exist_ok=True)
+    with urllib.request.urlopen(f"https://zenodo.org/api/records/{record}") as r:
+        files = {f["key"]: f["links"]["self"] for f in json.load(r)["files"]}
+    for key in names or sorted(files):
+        url = files.get(key) or f"https://zenodo.org/records/{record}/files/{key}?download=1"
+        dest = folder / "_archives" / key
+        dest.parent.mkdir(exist_ok=True)
+        _fetch(url, dest)
+        if dest.suffix in (".zip", ".gz", ".tgz"):
+            _unpack(dest, folder)
+        else:
+            shutil.copy2(dest, folder / key)
+    return folder
+
+
+# ---------------------------------------------------------------- texture tags
+
+def texture(notes: list[TabNote]) -> str:
+    """Tag a reference as 'strum', 'single' (one line) or 'fingerpick'. See METRICS.md."""
+    if not notes:
+        return "single"
+    notes = sorted(notes, key=lambda n: n.onset)
+    onsets = np.array([n.onset for n in notes])
+    strummed = np.zeros(len(notes), bool)
+    for i in range(len(notes)):
+        j = np.searchsorted(onsets, onsets[i] + 0.06, "right")
+        group = notes[i:j]
+        strings = {n.string if n.string is not None else round(n.midi) for n in group}
+        if len(strings) >= 3:
+            strummed[i:j] = True
+    if strummed.mean() >= 0.4:
+        return "strum"
+    edges = sorted({n.onset for n in notes} | {n.offset for n in notes})
+    sounding = poly = 0.0
+    for a, b in zip(edges, edges[1:]):
+        mid = (a + b) / 2
+        k = sum(1 for n in notes if n.onset <= mid < n.offset)
+        if k:
+            sounding += b - a
+            if k >= 2:
+                poly += b - a
+    return "single" if sounding == 0 or poly / sounding < 0.25 else "fingerpick"
+
+
+def _tagged(track: Track) -> Track:
+    if track.ref:
+        track.tags.add(texture(track.ref))
+    return track
+
+
+# ---------------------------------------------------------------- JAMS / CSV
+
+def _observations(ann: dict) -> list[dict]:
+    data = ann.get("data", [])
+    if isinstance(data, dict):  # very old JAMS: dict of lists
+        return [dict(zip(data, vals)) for vals in zip(*data.values())]
+    return data
+
+
+def load_jams(path: Path) -> list[TabNote]:
+    """GuitarSet-style JAMS: one note_midi annotation per string, data_source = '0'..'5'."""
+    jam = json.loads(Path(path).read_text())
+    notes: list[TabNote] = []
+    anns = [a for a in jam.get("annotations", []) if a.get("namespace") in ("note_midi", "note_hz")]
+    for ann in anns:
+        src = str(ann.get("annotation_metadata", {}).get("data_source", "")).strip()
+        string = int(src) if src.isdigit() and int(src) < 6 else None
+        for ob in _observations(ann):
+            midi = float(ob["value"])
+            if ann["namespace"] == "note_hz":
+                midi = 69 + 12 * np.log2(midi / 440.0)
+            t, d = float(ob["time"]), float(ob["duration"])
+            fret = None
+            if string is not None:
+                fret = int(round(midi)) - OPEN_STRING_MIDI[string]
+                if not 0 <= fret <= 24:
+                    string, fret = None, None
+            notes.append(TabNote(t, t + d, midi, string, fret))
+    return sorted(notes, key=lambda n: (n.onset, n.midi))
+
+
+def load_csv(path: Path) -> list[TabNote]:
+    """Columns: onset, offset, and midi and/or string+fret (string 0 = low E)."""
+    notes = []
+    with open(path, newline="") as f:
+        for row in csv.DictReader(f):
+            s = row.get("string", "").strip()
+            fr = row.get("fret", "").strip()
+            string = int(s) if s else None
+            fret = int(fr) if fr else None
+            m = row.get("midi", "").strip()
+            midi = float(m) if m else OPEN_STRING_MIDI[string] + fret
+            notes.append(TabNote(float(row["onset"]), float(row["offset"]), midi, string, fret))
+    return sorted(notes, key=lambda n: (n.onset, n.midi))
+
+
+# ---------------------------------------------------------------- loaders
+
+GUITARSET_STYLES = {"BN": "bossa", "Funk": "funk", "Jazz": "jazz", "Rock": "rock", "SS": "singer-songwriter"}
+
+
+def _split_ok(player: str, split: str) -> bool:
+    return split == "all" or (split == "test") == (player == "05")
+
+
+def load_guitarset(split: str, audio: str = "mic") -> list[Track]:
+    root = data_dir() / "guitarset"
+    jams = sorted(root.rglob("*.jams"))
+    if not jams:
+        raise SystemExit(f"GuitarSet not found under {root}. Run: python -m benchmark download guitarset")
+    wavs = {p.name: p for p in root.rglob(f"*_{audio}.wav")}
+    tracks = []
+    for j in jams:
+        tid = j.stem
+        player, stk, mode = tid.split("_")[:3]
+        if not _split_ok(player, split):
+            continue
+        wav = wavs.get(f"{tid}_{audio}.wav")
+        if wav is None:
+            continue
+        style = GUITARSET_STYLES.get(stk.split("-")[0][:-1], "other")
+        tracks.append(_tagged(Track(tid, "guitarset", wav, load_jams(j), {mode, style})))
+    if not tracks:
+        raise SystemExit(f"No GuitarSet audio ('*_{audio}.wav') under {root}")
+    return tracks
+
+
+def _ffmpeg_stream(src: Path, index: int) -> np.ndarray:
+    out = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(src), "-map", f"0:a:{index}", "-ac", "1",
+         "-ar", "44100", "-f", "f32le", "-"],
+        check=True, capture_output=True,
+    ).stdout
+    return np.frombuffer(out, np.float32)
+
+
+def _musdb_backings() -> list[Path]:
+    """MUSDB18 test songs as drums + bass + vocals (the 'other' stem can hold guitar)."""
+    root = data_dir() / "musdb18"
+    stems = sorted(root.rglob("test/*.stem.mp4")) or sorted(root.rglob("*.stem.mp4"))
+    if not stems:
+        raise SystemExit(f"MUSDB18 not found under {root}. Run: python -m benchmark download musdb18")
+    cache = root / "_backing"
+    cache.mkdir(exist_ok=True)
+    out = []
+    import soundfile as sf
+
+    for s in stems:
+        dest = cache / (s.name.replace(".stem.mp4", "") + ".wav")
+        if not dest.exists():
+            print(f"  decoding backing {dest.stem}", file=sys.stderr)
+            parts = [_ffmpeg_stream(s, k) for k in (1, 2, 4)]  # drums, bass, vocals
+            n = min(map(len, parts))
+            sf.write(dest, sum(p[:n] for p in parts), 44100)
+        out.append(dest)
+    return out
+
+
+def load_guitarset_mix(split: str, snr_db: float = 0.0, audio: str = "mic") -> list[Track]:
+    """GuitarSet over MUSDB18 backing at guitar-to-backing ratio ``snr_db``; same track ids."""
+    import librosa
+    import soundfile as sf
+
+    clean = load_guitarset(split, audio)
+    backings = _musdb_backings()
+    out_dir = data_dir() / "guitarset-mix" / f"snr{snr_db:+g}"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    tracks = []
+    for k, t in enumerate(clean):
+        back = backings[k % len(backings)]
+        dest = out_dir / f"{t.id}.wav"
+        if not dest.exists():
+            g, _ = librosa.load(t.audio, sr=44100, mono=True)
+            info = sf.info(back)
+            start = min(int(30 * 44100), max(0, info.frames - len(g)))
+            b, _ = sf.read(back, start=start, frames=len(g), dtype="float32")
+            b = np.pad(b, (0, len(g) - len(b)))
+            rms = lambda x: float(np.sqrt(np.mean(x ** 2)) + 1e-9)  # noqa: E731
+            b *= rms(g) / rms(b) / (10 ** (snr_db / 20))
+            mix = g + b
+            sf.write(dest, mix / max(1.0, float(np.abs(mix).max()) / 0.99), 44100)
+        tags = set(t.tags) | {"mix", f"backing:{back.stem}"}
+        tracks.append(Track(t.id, "guitarset-mix", dest, t.ref, tags))
+    return tracks
+
+
+KEYS_CLASSES = {"Piano", "Organ", "Chromatic Percussion", "Synth Lead", "Synth Pad"}
+
+
+def _midi_notes(path: Path) -> list[TabNote]:
+    import mido
+
+    notes, active, t = [], {}, 0.0
+    for msg in mido.MidiFile(str(path)):
+        t += msg.time
+        if msg.type == "note_on" and msg.velocity > 0:
+            active.setdefault((msg.channel, msg.note), []).append(t)
+        elif msg.type in ("note_off", "note_on"):
+            starts = active.get((msg.channel, msg.note))
+            if starts:
+                notes.append(TabNote(starts.pop(0), t, float(msg.note)))
+    return notes
+
+
+def load_slakh() -> list[Track]:
+    import yaml
+
+    root = data_dir() / "babyslakh"
+    metas = sorted(root.rglob("metadata.yaml"))
+    if not metas:
+        raise SystemExit(f"Slakh not found under {root}. Run: python -m benchmark download babyslakh")
+    tracks = []
+    for meta_path in metas:
+        folder = meta_path.parent
+        meta = yaml.safe_load(meta_path.read_text())
+        stems = {k: v for k, v in meta.get("stems", {}).items() if v.get("audio_rendered", True)}
+        guitar = [k for k, v in stems.items() if v.get("inst_class") == "Guitar"]
+        mix = folder / "mix.wav"
+        if not guitar or not mix.exists():
+            continue
+        ref = []
+        for k in guitar:
+            midi = folder / "MIDI" / f"{k}.mid"
+            if midi.exists():
+                ref += _midi_notes(midi)
+        tags = {"mix"}
+        if any(v.get("inst_class") in KEYS_CLASSES for v in stems.values()):
+            tags.add("keys")
+        tracks.append(_tagged(Track(folder.name, "slakh", mix, sorted(ref, key=lambda n: n.onset), tags)))
+    return tracks
+
+
+def _paired(folder: Path, dataset: str) -> list[Track]:
+    tracks = []
+    for audio in sorted(p for p in folder.rglob("*") if p.suffix.lower() in AUDIO_EXTS):
+        ref = None
+        for ext, loader in ((".jams", load_jams), (".csv", load_csv)):
+            label = audio.with_suffix(ext)
+            if label.exists():
+                ref = loader(label)
+        tags = {"unscored"} if ref is None else set()
+        tracks.append(_tagged(Track(audio.stem, dataset, audio, ref, tags)))
+    return tracks
+
+
+def load_egset12() -> list[Track]:
+    root = data_dir() / "egset12"
+    tracks = [t for t in _paired(root, "egset12") if t.ref is not None]
+    if not tracks:
+        raise SystemExit(f"EGSet12 not found under {root}. Run: python -m benchmark download egset12")
+    for t in tracks:
+        t.tags.add("electric")
+    return tracks
+
+
+def load_synthetic() -> list[Track]:
+    sys.path.insert(0, str(ROOT / "tests"))
+    from evaluate_accuracy import GUITARS, render  # noqa: E402
+    from reference_songs import SONGS  # noqa: E402
+
+    tracks = []
+    for song in SONGS:
+        ref = [TabNote(n.time, n.time + n.duration, float(n.midi), n.string_index, n.fret) for n in song.notes]
+        for guitar in GUITARS:
+            tracks.append(_tagged(Track(f"{song.name}_{guitar}", "synthetic", render(song, guitar), ref, {guitar})))
+    return tracks
+
+
+DATASETS = ("synthetic", "guitarset", "guitarset-mix", "slakh", "egset12", "songs", "custom:DIR")
+
+
+def load(name: str, split: str = "all", *, snr_db: float = 0.0, audio: str = "mic") -> list[Track]:
+    if name == "synthetic":
+        return load_synthetic()
+    if name == "guitarset":
+        return load_guitarset(split, audio)
+    if name == "guitarset-mix":
+        return load_guitarset_mix(split, snr_db, audio)
+    if name == "slakh":
+        return load_slakh()
+    if name == "egset12":
+        return load_egset12()
+    if name == "songs" or name.startswith("songs:"):
+        from .songs import load_songs
+
+        return load_songs(name.split(":", 1)[1] if ":" in name else None)
+    if name.startswith("custom:"):
+        folder = Path(name.split(":", 1)[1]).expanduser()
+        return _paired(folder, f"custom:{folder.name}")
+    raise SystemExit(f"Unknown dataset {name!r}; choose from {', '.join(DATASETS)}")

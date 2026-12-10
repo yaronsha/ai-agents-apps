@@ -1,0 +1,114 @@
+"""Real songs: fetch audio from YouTube, align a published tab to it.
+
+The song list is a JSON file (default ``$GUITAR_TABBER_DATA/songs/songs.json``)::
+
+    [
+      {
+        "name": "artist-title",                # file name stem, no spaces
+        "url": "https://www.youtube.com/watch?v=...",
+        "start": "0:12", "end": "1:05",        # optional: the tabbed passage
+        "tab": "tabs/artist-title.gp5",        # optional, relative to the list file
+        "track": 0,                            # guitar track in the Guitar Pro file
+        "measures": [1, 24],                   # optional printed bar range
+        "source": "Songsterr rev 123 / UG 4.8* (1.2k ratings)",
+        "tags": ["fingerpick", "acoustic", "full-band"]
+      }
+    ]
+
+Songs with a tab become scored tracks (tag ``aligned-tab``); songs without one
+are listen-and-compare only. Tabs and audio stay on your machine; nothing of
+them is committed.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from .datasets import Track, _tagged, data_dir, load_csv
+
+
+def manifest_path(path: str | None = None) -> Path:
+    return Path(path).expanduser() if path else data_dir() / "songs" / "songs.json"
+
+
+def _download(url: str, out_dir: Path, start, end) -> Path:
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from guitar_tabber.youtube import download_mp3, parse_time  # claude-main branch
+
+        return download_mp3(url, out_dir, start=parse_time(start), end=parse_time(end))
+    except ImportError:
+        pass
+    if not shutil.which("yt-dlp"):
+        raise SystemExit("Need yt-dlp: pip install yt-dlp")
+    tmpl = str(out_dir / "%(id)s.%(ext)s")
+    subprocess.run(["yt-dlp", "-x", "--audio-format", "wav", "--no-playlist", "-o", tmpl, url], check=True)
+    vid = subprocess.run(["yt-dlp", "--get-id", "--no-playlist", url], check=True, capture_output=True,
+                         text=True).stdout.strip()
+    return out_dir / f"{vid}.wav"
+
+
+def _to_wav(src: Path, dest: Path, start=None, end=None, already_clipped=False) -> None:
+    cmd = ["ffmpeg", "-v", "error", "-y"]
+    if not already_clipped and start:
+        cmd += ["-ss", str(start)]
+    if not already_clipped and end:
+        cmd += ["-to", str(end)]
+    subprocess.run(cmd + ["-i", str(src), "-ac", "1", "-ar", "44100", str(dest)], check=True)
+
+
+def fetch(path: str | None = None, realign: bool = False) -> None:
+    from .align import align, read_tab, write_csv
+
+    mpath = manifest_path(path)
+    songs = json.loads(mpath.read_text())
+    folder = data_dir() / "songs"
+    folder.mkdir(parents=True, exist_ok=True)
+    raw = folder / "_downloads"
+    raw.mkdir(exist_ok=True)
+    for song in songs:
+        name = song["name"]
+        wav = folder / f"{name}.wav"
+        if not wav.exists():
+            print(f"{name}: downloading", file=sys.stderr)
+            got = _download(song["url"], raw, song.get("start"), song.get("end"))
+            clipped = "guitar_tabber" in sys.modules and (song.get("start") or song.get("end"))
+            _to_wav(got, wav, song.get("start"), song.get("end"), already_clipped=bool(clipped))
+        tab = song.get("tab")
+        csv = folder / f"{name}.csv"
+        if tab and (realign or not csv.exists()):
+            tab_path = (mpath.parent / tab).expanduser()
+            measures = tuple(song["measures"]) if song.get("measures") else None
+            notes, tags = read_tab(tab_path, song.get("track", 0), measures)
+            aligned, info = align(notes, wav)
+            write_csv(aligned, csv)
+            info.update({"tab_tags": sorted(tags), "notes": len(aligned), "source": song.get("source")})
+            (folder / f"{name}.align.json").write_text(json.dumps(info, indent=1))
+            print(f"{name}: aligned {len(aligned)} notes, cost {info['cost']}, "
+                  f"{info['snapped']:.0%} snapped to attacks", file=sys.stderr)
+
+
+def load_songs(path: str | None = None) -> list[Track]:
+    mpath = manifest_path(path)
+    if not mpath.exists():
+        raise SystemExit(f"No song list at {mpath}; see benchmark/songs.py for the format")
+    folder = data_dir() / "songs"
+    tracks = []
+    for song in json.loads(mpath.read_text()):
+        wav = folder / f"{song['name']}.wav"
+        if not wav.exists():
+            print(f"skip {song['name']}: run `python -m benchmark songs` first", file=sys.stderr)
+            continue
+        csv = folder / f"{song['name']}.csv"
+        tags = set(song.get("tags", []))
+        info = folder / f"{song['name']}.align.json"
+        if info.exists():
+            tags |= set(json.loads(info.read_text()).get("tab_tags", []))
+        ref = load_csv(csv) if csv.exists() else None
+        tags.add("aligned-tab" if ref is not None else "unscored")
+        tracks.append(_tagged(Track(song["name"], "songs", wav, ref, tags)))
+    return tracks

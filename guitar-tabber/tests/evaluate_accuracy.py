@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -30,7 +31,9 @@ from guitar_tabber.pipeline import ENGINES, detect_notes_for_engine  # noqa: E40
 from guitar_tabber.tab import tab_fingerings  # noqa: E402
 from reference_songs import SONGS, RefSong  # noqa: E402
 
-SOUNDFONT = Path("/usr/share/sounds/sf2/FluidR3_GM.sf2")
+# Debian/Ubuntu path by default; on macOS (brew install fluid-synth) point
+# GUITAR_TABBER_SOUNDFONT at any General MIDI .sf2, e.g. FluidR3_GM.sf2.
+SOUNDFONT = Path(os.environ.get("GUITAR_TABBER_SOUNDFONT", "/usr/share/sounds/sf2/FluidR3_GM.sf2"))
 OUT_DIR = Path(__file__).resolve().parent / "fixtures" / "reference"
 GUITARS = {"nylon": 24, "steel": 25, "electric_clean": 27}
 ONSET_TOL = 0.05  # seconds, same as mir_eval's default
@@ -69,6 +72,8 @@ def render(song: RefSong, guitar: str) -> Path:
     digest = hashlib.sha1(mid_path.read_bytes()).hexdigest()[:10]
     wav_path = OUT_DIR / f"{song.name}_{guitar}_{digest}.wav"
     if not wav_path.exists():
+        if not SOUNDFONT.exists():
+            raise SystemExit(f"Soundfont {SOUNDFONT} not found; set GUITAR_TABBER_SOUNDFONT")
         for stale in OUT_DIR.glob(f"{song.name}_{guitar}_*.wav"):
             stale.unlink()
         subprocess.run(
