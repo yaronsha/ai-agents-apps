@@ -8,7 +8,7 @@
   <string name="welcome_text_5">Sample Application</string>
 
   <string name="tab_button_devices">Devices</string>
-  <string name="tab_button_automations">Automations</string>
+  <string name="tab_button_automations">Shutters</string>
   <string name="tab_button_activity">Activity</string>
 
   <string name="devices_structure_loading">Loading…</string>

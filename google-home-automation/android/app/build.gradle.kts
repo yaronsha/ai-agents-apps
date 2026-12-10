@@ -13,8 +13,6 @@ plugins {
 android {
   // Shared with the JVM-tested model and the schema examples (google-home-automation/{model,schema}).
   sourceSets["main"].java.srcDir("../../model/src/main/kotlin")
-  sourceSets["main"].assets.srcDir("../../schema/examples")
-  sourceSets["main"].assets.srcDir("src/main/schema-asset")
   namespace = "com.example.googlehomeapisampleapp"
   compileSdk = 36
 

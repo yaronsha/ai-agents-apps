@@ -25,14 +25,16 @@ Based on [google-home-api-sample-app-android](https://github.com/google-home/goo
 - `goToLiftPercentage` actions come back with a `BlockedAction` **warning** (Google Home's script editor shows the same thing). The automation is still `isValid`.
 - Android 16 shows a 16 KB page-size warning dialog for debug builds, because of the SDK's native libraries. It's harmless.
 
-## Text → automation (LLM)
+## Shutters screen
 
-The Automations tab has a "Describe an automation" field. The flow is in `llm/`:
+The app opens on the **Shutters** tab (`ui/`). It's a form-first flow. The sample app's automation editor, the JSON test button, and the sample menus are gone.
 
-1. `TextToAutomation` reads WindowCovering devices, room names and existing automation names from the structure.
-2. `LlmPrompt.schemaFor` loads `automation.schema.json` (asset symlink) and swaps `$defs.DeviceId` for an enum of the real device ids.
-3. `OpenAiClient` calls the Responses API (`gpt-6-luna`, reasoning effort `low`) with a strict `json_schema`. `toStrict` makes optional fields nullable and drops keywords strict mode rejects; `AutomationSpec` still enforces them after parsing.
-4. Parse, translate, `createAutomation`. Any error (bad JSON, unknown device, duplicate name) goes back to the LLM once.
+- **List** (`ScheduleList`): one card per automation, with days, `start → end · start% → end% · 100% at …` and a ramp sparkline. Tap a card to view it, or long-press to duplicate it.
+- **Detail** (`ScheduleDetail`): every step with its time and %, an On/Off switch (`automation.update { isActive }`), and Edit, Duplicate and Delete (with a confirm dialog).
+- **Form** (`ScheduleForm`): days, shutter (only shown when there's more than one), start/end time pickers, start/end %, ramp (Gradual or Even), and a live step preview. The interval is fixed at 5 minutes, and the final step is always 100% five minutes after the end time. Names are generated automatically until you edit them, and must be unique. In edit mode, changed fields are amber. Saving uses `automation.update { automationGraph = … }`, so the id stays the same. It falls back to delete + create.
+- **Voice** (mic button, Hebrew by default, toggle to EN): speech → `FormFiller` → OpenAI `gpt-6-luna` returns a `FormPatch` (only the fields you mentioned). Those fields are highlighted. Nothing is created until you press Save.
+
+Model: `model/.../ShutterSchedule.kt` (`steps()`, `toSpec()`, `fromSpec()`). The ease-in ramp is `0.54·t + 0.46·t²`, which reproduces the hand-made 7, 12, 18, 25, 34, 44, 55 routine. Each automation's spec JSON is stored in its custom app data (key `spec`) and cached in prefs (`SpecStore`).
 
 Add to `local.properties` (dev only, the key ends up in the APK):
 ```

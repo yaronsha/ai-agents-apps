@@ -283,11 +283,7 @@ fun HomeAppView(homeAppVM: HomeAppViewModel) {
             )
 
           HomeAppViewModel.NavigationTab.AUTOMATIONS ->
-            AutomationsView(
-              homeAppVM = homeAppVM,
-              onNavigateToUserManagement = { showUserManagement.value = true },
-              onNavigateToPresenceSettings = { showPresenceSettings.value = true }
-            )
+            com.yaronsha.homeauto.ui.ShuttersScreen(homeAppVM)
 
           HomeAppViewModel.NavigationTab.HISTORY -> {
             androidx.compose.material3.Surface(
