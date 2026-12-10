@@ -30,7 +30,7 @@ data class SpecSummary(val schedule: String, val steps: List<Step>) {
             is DelayAction -> t = t.plus(a.duration)
             is OpenCloseCommand -> {
               val who = a.devices.joinToString(", ") { deviceNames[it] ?: "unknown device" }
-              val pos = when (a.openPercent) { 0 -> "closed"; 100 -> "open"; else -> "${a.openPercent}% open" }
+              val pos = when (a.openPercent) { 0 -> "0% (closed)"; 100 -> "100% (open)"; else -> "${a.openPercent}% open" }
               add(Step(t.format(HHMM), "$who → $pos"))
             }
           }

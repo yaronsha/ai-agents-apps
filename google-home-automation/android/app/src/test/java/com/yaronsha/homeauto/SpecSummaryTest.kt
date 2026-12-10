@@ -14,8 +14,8 @@ class SpecSummaryTest {
     val s = SpecSummary.of(spec, mapOf("d" to "MINI-RBS"))
     assertEquals("Fri at 08:30", s.schedule)
     assertEquals(
-      listOf(SpecSummary.Step("08:30", "MINI-RBS → closed"), SpecSummary.Step("08:35", "MINI-RBS → 7% open"),
-        SpecSummary.Step("09:35", "MINI-RBS, unknown device → open")),
+      listOf(SpecSummary.Step("08:30", "MINI-RBS → 0% (closed)"), SpecSummary.Step("08:35", "MINI-RBS → 7% open"),
+        SpecSummary.Step("09:35", "MINI-RBS, unknown device → 100% (open)")),
       s.steps)
   }
 
