@@ -52,7 +52,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import com.yaronsha.homeauto.createExampleAutomation
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -202,13 +201,6 @@ fun AutomationsView(
         }
       }
 
-      Button(
-        onClick = { homeAppVM.createExampleAutomation(context, jsonPending) },
-        enabled = !jsonPending.value,
-        modifier = Modifier.padding(16.dp).align(Alignment.BottomStart),
-      ) {
-        Text(if (jsonPending.value) "Creating…" else "MINI-RBS from JSON")
-      }
       Button(
         onClick = { homeAppVM.showCandidates() },
         modifier = Modifier.padding(16.dp).align(Alignment.BottomEnd),

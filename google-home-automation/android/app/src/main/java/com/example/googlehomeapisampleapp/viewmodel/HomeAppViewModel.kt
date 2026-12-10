@@ -157,7 +157,7 @@ class HomeAppViewModel(
   }
 
   // Container tracking the active navigation tab:
-  var selectedTab: MutableStateFlow<NavigationTab> = MutableStateFlow(NavigationTab.DEVICES)
+  var selectedTab: MutableStateFlow<NavigationTab> = MutableStateFlow(NavigationTab.AUTOMATIONS)
 
   private val _showQrCodeScanner = MutableStateFlow(false)
   val showQrCodeScanner = _showQrCodeScanner.asStateFlow()
