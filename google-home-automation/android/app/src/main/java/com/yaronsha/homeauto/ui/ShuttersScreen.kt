@@ -57,6 +57,8 @@ class ShutterContext(
   val shutters: List<ShutterOption>,
   val automations: List<Automation>,
   val schedules: Map<String, ShutterSchedule?>,
+  /** Steps as stored in Google Home, per automation id. */
+  val steps: Map<String, List<ShutterSchedule.Step>>,
 ) {
   fun shutterName(ids: List<String>) = ids.joinToString(", ") { id -> shutters.firstOrNull { it.id == id }?.name ?: "Unknown shutter" }
   fun automation(id: String) = automations.firstOrNull { it.id.id == id }
@@ -90,18 +92,20 @@ private fun ShuttersContent(homeAppVM: HomeAppViewModel) {
         val devices by remember(structure) { structure.devices() }.collectAsState(initial = emptySet<HomeDevice>())
         val rooms by remember(structure) { structure.rooms() }.collectAsState(initial = emptySet())
         val schedules = remember(structure) { mutableStateMapOf<String, ShutterSchedule?>() }
+        val stepsById = remember(structure) { mutableStateMapOf<String, List<ShutterSchedule.Step>>() }
         LaunchedEffect(automations) {
           automations.forEach { a ->
             val spec = store.load(a)
             if (spec == null) android.util.Log.i("HomeAuto", "no saved spec for ${a.id.id} \"${a.name}\"")
             schedules[a.id.id] = spec?.let(ShutterSchedule::fromSpec)
+            spec?.let { stepsById[a.id.id] = ShutterSchedule.stepsOf(it) }
           }
         }
         val roomNames = rooms.associate { it.id to it.name }
         val shutters = devices.filter { it.has(WindowCoveringDevice) }
           .map { ShutterOption(it.id.id, it.name, it.roomId?.let(roomNames::get)) }
           .sortedBy { it.name }
-        val ctx = ShutterContext(repo, devices, shutters, automations.sortedBy { it.name }, schedules)
+        val ctx = ShutterContext(repo, devices, shutters, automations.sortedBy { it.name }, schedules, stepsById)
 
         when (val n = nav) {
           Nav.List -> ScheduleList(ctx, onOpen = { nav = Nav.Detail(it) }, onNew = { nav = it })

@@ -28,8 +28,8 @@ class LlmSchemaTest {
   }
 
   @Test fun patchAppliesOnlyGivenFields() {
-    val s = ShutterSchedule("n", listOf("d"), setOf(Weekday.SUN), LocalTime.of(8, 0), LocalTime.of(8, 30), 7, 55)
-    val (next, changed) = FormPatch(weekdays = listOf(Weekday.FRI), end = "09:00", endPercent = 44, startPercent = 7).applyTo(s)
+    val s = ShutterSchedule("n", listOf("d"), setOf(Weekday.SUN), LocalTime.of(8, 0), LocalTime.of(8, 30), 55)
+    val (next, changed) = FormPatch(weekdays = listOf(Weekday.FRI), end = "09:00", endPercent = 44).applyTo(s)
     assertEquals(setOf("weekdays", "end", "endPercent"), changed)
     assertEquals(s.copy(weekdays = setOf(Weekday.FRI), end = LocalTime.of(9, 0), endPercent = 44), next)
     assertEquals(Ramp.EASE_IN, next.ramp)

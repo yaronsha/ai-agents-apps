@@ -49,9 +49,11 @@ fun daysLabel(days: Set<Weekday>): String = when {
   else -> days.sortedBy { it.ordinal }.joinToString(", ") { it.name.lowercase().replaceFirstChar(Char::uppercase) }
 }
 
-fun summaryLine(s: ShutterSchedule): String {
-  val fin = s.steps().last()
-  return "${s.start} → ${s.end} · ${s.startPercent}% → ${s.endPercent}% · ${fin.percent}% at ${fin.at}"
+fun summaryLine(steps: List<ShutterSchedule.Step>): String {
+  val fin = steps.last()
+  val first = steps.first()
+  val end = steps[maxOf(steps.size - 2, 0)]
+  return "${first.at} → ${end.at} · ${first.percent}% → ${end.percent}% · ${fin.percent}% at ${fin.at}"
 }
 
 fun autoName(s: ShutterSchedule, shutterName: String) = "$shutterName ${daysLabel(s.weekdays)} ${s.start}–${s.end}"
@@ -59,7 +61,7 @@ fun autoName(s: ShutterSchedule, shutterName: String) = "$shutterName ${daysLabe
 fun defaultSchedule(ctx: ShutterContext): ShutterSchedule {
   val s = ShutterSchedule(
     name = "", deviceIds = listOfNotNull(ctx.shutters.firstOrNull()?.id), weekdays = WEEKDAYS,
-    start = LocalTime.of(8, 0), end = LocalTime.of(8, 30), startPercent = 7, endPercent = 55, ramp = Ramp.EASE_IN,
+    start = LocalTime.of(8, 0), end = LocalTime.of(8, 30), endPercent = 55, ramp = Ramp.EASE_IN,
   )
   return s.copy(name = autoName(s, ctx.shutterName(s.deviceIds)))
 }
@@ -84,8 +86,7 @@ fun DayDots(days: Set<Weekday>, size: Int = 24, onToggle: ((Weekday) -> Unit)? =
 }
 
 @Composable
-fun RampBars(s: ShutterSchedule, height: Int = 36) {
-  val steps = s.steps()
+fun RampBars(steps: List<ShutterSchedule.Step>, height: Int = 36) {
   Row(
     modifier = Modifier.fillMaxWidth().height(height.dp),
     horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -136,8 +137,9 @@ fun ScheduleList(ctx: ShutterContext, onOpen: (String) -> Unit, onNew: (Nav) -> 
               Text("Not made with this app's form. Tap to view or delete.", style = MaterialTheme.typography.bodySmall)
             } else {
               DayDots(s.weekdays, size = 22)
-              Text(summaryLine(s), style = MaterialTheme.typography.bodyMedium)
-              RampBars(s)
+              val st = ctx.steps[a.id.id] ?: s.steps()
+              Text(summaryLine(st), style = MaterialTheme.typography.bodyMedium)
+              RampBars(st)
             }
           }
         }

@@ -75,7 +75,6 @@ fun ScheduleForm(ctx: ShutterContext, form: Nav.Form, onDone: (Nav) -> Unit) {
   val editing = form.editId?.let(ctx::automation)
   var s by remember(form) { mutableStateOf(original) }
   var autoNamed by remember(form) { mutableStateOf(form.autoName) }
-  var startPct by remember(form) { mutableStateOf(original.startPercent.toString()) }
   var endPct by remember(form) { mutableStateOf(original.endPercent.toString()) }
   var aiFields by remember(form) { mutableStateOf(emptySet<String>()) }
   var picking by remember { mutableStateOf<String?>(null) }
@@ -114,7 +113,6 @@ fun ScheduleForm(ctx: ShutterContext, form: Nav.Form, onDone: (Nav) -> Unit) {
         if (autoNamed && "name" !in changed) next = next.copy(name = autoName(next, ctx.shutterName(next.deviceIds)))
         if ("name" in changed) autoNamed = false
         s = next
-        startPct = next.startPercent.toString()
         endPct = next.endPercent.toString()
         aiFields = changed
         voice = VoiceBanner(heard, working = false, changed = changed)
@@ -127,7 +125,6 @@ fun ScheduleForm(ctx: ShutterContext, form: Nav.Form, onDone: (Nav) -> Unit) {
   }
 
   val errors = buildList {
-    if (startPct.toIntOrNull() !in 0..100) add("Start % must be 0–100")
     if (endPct.toIntOrNull() !in 0..100) add("End % must be 0–100")
     addAll(s.errors())
     val taken = ctx.automations.any { it.name == s.name && it.id.id != form.editId }
@@ -192,13 +189,13 @@ fun ScheduleForm(ctx: ShutterContext, form: Nav.Form, onDone: (Nav) -> Unit) {
       TimeField("End time", s.end, mark("end", s.end != original.end), Modifier.weight(1f)) { picking = "end" }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-      MarkedField("Start %", startPct, mark("startPercent", s.startPercent != original.startPercent), Modifier.weight(1f), numeric = true) {
-        startPct = it.filter(Char::isDigit).take(3)
-        startPct.toIntOrNull()?.let { v -> update("startPercent", s.copy(startPercent = v)) }
-      }
       MarkedField("End %", endPct, mark("endPercent", s.endPercent != original.endPercent), Modifier.weight(1f), numeric = true) {
         endPct = it.filter(Char::isDigit).take(3)
         endPct.toIntOrNull()?.let { v -> update("endPercent", s.copy(endPercent = v)) }
+      }
+      Column(Modifier.weight(1f).padding(top = 8.dp)) {
+        Text("Start % (calculated)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(if (s.errors().isEmpty()) "${s.startPercent}%" else "–", style = MaterialTheme.typography.titleLarge)
       }
     }
 
@@ -215,7 +212,7 @@ fun ScheduleForm(ctx: ShutterContext, form: Nav.Form, onDone: (Nav) -> Unit) {
 
     Label("Preview", null)
     val steps = if (s.errors().isEmpty()) s.steps() else emptyList()
-    val oldSteps = original.steps()
+    val oldSteps = form.editId?.let { ctx.steps[it] } ?: original.steps()
     steps.forEachIndexed { i, st ->
       val last = i == steps.lastIndex
       val differs = editing != null && oldSteps.getOrNull(i) != st
@@ -304,7 +301,7 @@ private fun TimeField(label: String, t: LocalTime, mark: Color?, modifier: Modif
 
 private val FIELD_NAMES = mapOf(
   "name" to "name", "weekdays" to "days", "start" to "start time", "end" to "end time",
-  "startPercent" to "start %", "endPercent" to "end %", "ramp" to "ramp", "shutter" to "shutter",
+  "endPercent" to "end %", "ramp" to "ramp", "shutter" to "shutter",
 )
 
 data class VoiceBanner(val heard: String, val working: Boolean, val changed: Set<String> = emptySet(), val error: String? = null)

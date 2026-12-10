@@ -86,7 +86,7 @@ fun ScheduleDetail(ctx: ShutterContext, a: Automation, onNavigate: (Nav) -> Unit
         DayDots(s.weekdays)
         Text("  ${daysLabel(s.weekdays)}", style = MaterialTheme.typography.bodyMedium)
       }
-      val steps = s.steps()
+      val steps = ctx.steps[a.id.id] ?: s.steps()
       steps.forEachIndexed { i, st ->
         val last = i == steps.lastIndex
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
