@@ -96,6 +96,9 @@ def download(name: str) -> Path:
     for key in names or sorted(files):
         url = files.get(key) or f"https://zenodo.org/records/{record}/files/{key}?download=1"
         dest = folder / "_archives" / key
+        if (folder / f".unpacked-{key}").exists() or (folder / key).exists():
+            print(f"  have {key}")  # already unpacked: archive may have been deleted
+            continue
         dest.parent.mkdir(exist_ok=True)
         _fetch(url, dest)
         if dest.suffix in (".zip", ".gz", ".tgz"):
