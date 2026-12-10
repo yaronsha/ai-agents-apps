@@ -68,7 +68,7 @@ dataset are marked †. Pick winners on unseen data: `egset12`, `songs`,
 `custom`, and `synthetic`.
 
 **Real songs and their answer keys.** `python -m benchmark songs` downloads each
-song in the list, reads its tab (Guitar Pro 3/4/5, or CSV), unrolls repeats,
+song in the list, reads its tab (Guitar Pro 3–8: .gp3/.gp4/.gp5/.gpx/.gp, or CSV; several guitar tracks can be merged), unrolls repeats,
 and aligns it to the recording with chroma + attack DTW, snapping notes to
 detected attacks. `python -m benchmark align-check` measures that alignment on
 time-warped synthetic tunes (late start, 12% slower, rubato): on the current

@@ -276,3 +276,106 @@ def test_fetch_resumes_a_cut_off_download_and_checks_md5(tmp_path, monkeypatch):
     calls.clear()
     datasets._fetch("http://example.org/x.zip", dest, len(payload))
     assert dest.read_bytes() == payload and calls[0] == 1000
+
+
+GPIF = """<?xml version="1.0" encoding="utf-8"?>
+<GPIF>
+ <MasterTrack><Tracks>0 1</Tracks><Automations>
+  <Automation><Type>Tempo</Type><Bar>0</Bar><Position>0</Position><Value>120 2</Value></Automation>
+  <Automation><Type>Tempo</Type><Bar>1</Bar><Position>0</Position><Value>60 2</Value></Automation>
+ </Automations></MasterTrack>
+ <Tracks>
+  <Track id="0"><Name>Piano</Name><Staves><Staff><Properties><Property name="Tuning"><Pitches>40 45 50 55 59 64</Pitches></Property></Properties></Staff><Staff/></Staves></Track>
+  <Track id="1"><Name>Guitar</Name><Staves><Staff><Properties>
+   <Property name="Tuning"><Pitches>38 45 50 55 59 64</Pitches></Property>
+   <Property name="CapoFret"><Fret>2</Fret></Property></Properties></Staff></Staves></Track>
+ </Tracks>
+ <MasterBars>
+  <MasterBar><Time>2/4</Time><Repeat start="true" end="false" count="0"/><Bars>0 1 2</Bars></MasterBar>
+  <MasterBar><Time>2/4</Time><Repeat start="false" end="true" count="2"/><Bars>0 1 3</Bars></MasterBar>
+ </MasterBars>
+ <Bars>
+  <Bar id="0"><Voices>-1 -1 -1 -1</Voices></Bar><Bar id="1"><Voices>-1 -1 -1 -1</Voices></Bar>
+  <Bar id="2"><Voices>0 -1 -1 -1</Voices></Bar><Bar id="3"><Voices>1 -1 -1 -1</Voices></Bar>
+ </Bars>
+ <Voices><Voice id="0"><Beats>0 1 2</Beats></Voice><Voice id="1"><Beats>3 4</Beats></Voice></Voices>
+ <Beats>
+  <Beat id="0"><Rhythm ref="0"/><Notes>0</Notes></Beat>
+  <Beat id="1"><Rhythm ref="1"/><Notes>1</Notes></Beat>
+  <Beat id="2"><Rhythm ref="2"/></Beat>
+  <Beat id="3"><Rhythm ref="3"/><Notes>2</Notes></Beat>
+  <Beat id="4"><Rhythm ref="3"/><Notes>3</Notes></Beat>
+ </Beats>
+ <Notes>
+  <Note id="0"><Tie origin="true" destination="false"/><Properties><Property name="String"><String>0</String></Property><Property name="Fret"><Fret>0</Fret></Property></Properties></Note>
+  <Note id="1"><Tie origin="false" destination="true"/><Properties><Property name="String"><String>0</String></Property><Property name="Fret"><Fret>0</Fret></Property></Properties></Note>
+  <Note id="2"><Properties><Property name="String"><String>5</String></Property><Property name="Fret"><Fret>1</Fret></Property></Properties></Note>
+  <Note id="3"><Properties><Property name="String"><String>4</String></Property><Property name="Fret"><Fret>3</Fret></Property><Property name="Muted"><Enable/></Property></Properties></Note>
+ </Notes>
+ <Rhythms>
+  <Rhythm id="0"><NoteValue>Eighth</NoteValue><AugmentationDot count="1"/></Rhythm>
+  <Rhythm id="1"><NoteValue>16th</NoteValue></Rhythm>
+  <Rhythm id="2"><NoteValue>Quarter</NoteValue></Rhythm>
+  <Rhythm id="3"><NoteValue>Quarter</NoteValue><PrimaryTuplet num="3" den="2"/></Rhythm>
+ </Rhythms>
+</GPIF>"""
+
+
+def _bcfz_literal(payload: bytes) -> bytes:
+    """Encode bytes as a BCFZ stream of literal runs only (enough to test the decoder)."""
+    bits = []
+    for i in range(0, len(payload), 3):
+        run = payload[i:i + 3]
+        bits += [0] + [(len(run) >> k) & 1 for k in range(2)]  # flag, size (bits reversed)
+        for byte in run:
+            bits += [(byte >> (7 - k)) & 1 for k in range(8)]
+    bits += [0] * (-len(bits) % 8)
+    body = bytes(int("".join(map(str, bits[i:i + 8])), 2) for i in range(0, len(bits), 8))
+    return b"BCFZ" + len(payload).to_bytes(4, "little") + body
+
+
+def _bcfs(name: str, data: bytes) -> bytes:
+    sector = 0x1000
+    entry = bytearray(sector)
+    entry[0:4] = (2).to_bytes(4, "little")
+    entry[4:4 + len(name)] = name.encode()
+    entry[0x8C:0x90] = len(data).to_bytes(4, "little")
+    n = -(-len(data) // sector)
+    for k in range(n):
+        entry[0x94 + 4 * k:0x98 + 4 * k] = (2 + k).to_bytes(4, "little")
+    blob = bytes(sector) + bytes(entry) + data + bytes(-len(data) % sector)
+    return b"BCFS" + blob
+
+
+@pytest.mark.parametrize("kind", ["gp7", "gpx"])
+def test_gpif_reader_timing_ties_capo_repeats(tmp_path, kind):
+    import zipfile
+
+    from benchmark.align import read_tab
+
+    if kind == "gp7":
+        path = tmp_path / "song.gp"
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("Content/score.gpif", GPIF)
+    else:
+        path = tmp_path / "song.gpx"
+        path.write_bytes(_bcfz_literal(_bcfs("score.gpif", GPIF.encode())))
+    notes, tags = read_tab(path, track=1)  # piano's two staves shift the guitar's bar slot
+    assert tags == {"nonstandard-tuning", "capo"}
+    # bar 1 (120 bpm, 2/4 = 1 s): dotted eighth tied to a 16th on the low D string, then a rest
+    # bar 2 (60 bpm): triplet quarter on high e (muted note dropped); repeat -> both bars again
+    onsets = [round(n.onset, 3) for n in notes]
+    assert onsets == [0.0, 1.0, 3.0, 4.0]
+    first = notes[0]
+    assert (first.string, first.fret, first.midi) == (0, 2, 40.0)  # capo 2 on D
+    assert first.offset == pytest.approx(0.5)  # dotted eighth 0.375 s + tied 16th 0.125 s
+    assert (notes[1].string, notes[1].fret, notes[1].midi) == (5, 3, 67.0)
+    assert notes[1].offset - notes[1].onset == pytest.approx(2 / 3)
+
+
+def test_merge_tracks_counts_doubled_notes_once():
+    from benchmark.align import merge_tracks
+
+    a = [N(0.0, 64, 5, 0), N(1.0, 60, 4, 1)]
+    b = [N(0.01, 64, 4, 5), N(0.5, 55, 3, 0)]
+    assert [(n.onset, n.midi) for n in merge_tracks([a, b])] == [(0.0, 64), (0.5, 55), (1.0, 60)]

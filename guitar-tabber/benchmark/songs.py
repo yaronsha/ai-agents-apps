@@ -7,8 +7,10 @@ The song list is a JSON file (default ``$GUITAR_TABBER_DATA/songs/songs.json``):
         "name": "artist-title",                # file name stem, no spaces
         "url": "https://www.youtube.com/watch?v=...",
         "start": "0:12", "end": "1:05",        # optional: the tabbed passage
-        "tab": "tabs/artist-title.gp5",        # optional, relative to the list file
-        "track": 0,                            # guitar track in the Guitar Pro file
+        "tab": "tabs/artist-title.gp5",        # optional, relative to the list file:
+                                               # .gp3/.gp4/.gp5, .gpx (GP6), .gp (GP7/8), .csv
+        "track": 0,                            # guitar track in the tab, or a list of
+                                               # tracks to merge (all guitars of a band)
         "measures": [1, 24],                   # optional printed bar range
         "source": "UG Guitar Pro ver 1, 4.8* (1.2k ratings)",
         "tab_url": "https://...",              # optional: where to get the tab file
@@ -46,11 +48,16 @@ def _download(url: str, out_dir: Path, start, end) -> Path:
         pass
     if not shutil.which("yt-dlp"):
         raise SystemExit("Need yt-dlp: pip install yt-dlp")
-    tmpl = str(out_dir / "%(id)s.%(ext)s")
-    subprocess.run(["yt-dlp", "-x", "--audio-format", "wav", "--no-playlist", "-o", tmpl, url], check=True)
-    vid = subprocess.run(["yt-dlp", "--get-id", "--no-playlist", url], check=True, capture_output=True,
+    # YouTube now needs a JS runtime for many videos (HTTP 403 without one);
+    # yt-dlp only looks for deno by default, so offer node when that is what we have.
+    js = [] if shutil.which("deno") or not shutil.which("node") else ["--js-runtimes", "node"]
+    vid = subprocess.run(["yt-dlp", *js, "--get-id", "--no-playlist", url], check=True, capture_output=True,
                          text=True).stdout.strip()
-    return out_dir / f"{vid}.wav"
+    wav = out_dir / f"{vid}.wav"
+    if not wav.exists():
+        tmpl = str(out_dir / "%(id)s.%(ext)s")
+        subprocess.run(["yt-dlp", *js, "-x", "--audio-format", "wav", "--no-playlist", "-o", tmpl, url], check=True)
+    return wav
 
 
 def _to_wav(src: Path, dest: Path, start=None, end=None, already_clipped=False) -> None:
