@@ -157,4 +157,33 @@ def _strummed_chords() -> RefSong:
 
 STRUMMED = _strummed_chords()
 
-SONGS = (ODE_TO_JOY, GREENSLEEVES, PENTATONIC_5TH, REPEATS_AND_CHROMATIC, FAST_RUN, ROMANZA, STRUMMED)
+def _travis() -> RefSong:
+    """Travis picking on C and G: alternating thumb bass with pinches and off-beat fingers."""
+    bpm = 100
+    eighth = 60.0 / bpm / 2
+    # (bass1, bass2, fingers) per bar; fingers play on the off-beats, a pinch on beat 1
+    bars = [
+        ((A, 3), (D, 2), [(B, 1), (G, 0), (e, 0), (G, 0)]),  # C
+        ((A, 3), (D, 2), [(B, 1), (G, 0), (e, 0), (G, 0)]),
+        ((E, 3), (D, 0), [(B, 0), (G, 0), (e, 3), (G, 0)]),  # G
+        ((E, 3), (D, 0), [(B, 0), (G, 0), (e, 3), (G, 0)]),
+    ]
+    t = 0.25
+    notes = []
+    for b1, b2, fingers in bars:
+        basses = [b1, b2, b1, b2]
+        for beat in range(4):
+            s, f = basses[beat]
+            notes.append(RefNote(t, 2 * eighth, s, f))
+            if beat == 0:  # pinch: top note together with the bass
+                notes.append(RefNote(t, eighth, fingers[2][0], fingers[2][1]))
+            fs, ff = fingers[beat]
+            notes.append(RefNote(t + eighth, eighth, fs, ff))
+            t += 2 * eighth
+    notes.sort(key=lambda n: (n.time, n.string_index))
+    return RefSong("travis_picking", bpm, tuple(notes), polyphonic=True)
+
+
+TRAVIS = _travis()
+
+SONGS = (ODE_TO_JOY, GREENSLEEVES, PENTATONIC_5TH, REPEATS_AND_CHROMATIC, FAST_RUN, ROMANZA, TRAVIS, STRUMMED)
