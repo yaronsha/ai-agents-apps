@@ -78,7 +78,7 @@ definitions and rules: [`benchmark/METRICS.md`](benchmark/METRICS.md).
 
 ```bash
 pip install -r benchmark/requirements.txt
-export GUITAR_TABBER_DATA=~/guitar-tabber-data      # where datasets go
+export GUITAR_TABBER_DATA=~/guitar-tabber-data      # where datasets go (this is also the default)
 
 python -m benchmark download guitarset              # ~700 MB, CC BY 4.0
 python -m benchmark download musdb18 babyslakh egset12   # band backings, full mixes, electric solos
@@ -89,6 +89,10 @@ python -m benchmark run --dataset guitarset-mix --split test --input both --devi
 python -m benchmark run --dataset songs --engine basic-pitch   # your YouTube songs + tabs
 python -m benchmark report --write results.md                  # every saved run in one table
 ```
+
+On Yaron's Mac mini the datasets are already in `~/guitar-tabber-data` (about 13 GB
+unpacked). `download` skips anything already there, so rerunning it is safe and does
+not fetch the data again. The zip files in `*/_archives/` can be deleted after unpacking.
 
 Synthetic tunes need FluidSynth and a General MIDI soundfont
 (`brew install fluid-synth` on macOS, then `export GUITAR_TABBER_SOUNDFONT=/path/to/FluidR3_GM.sf2`).
