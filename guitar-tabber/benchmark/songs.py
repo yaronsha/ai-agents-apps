@@ -10,7 +10,8 @@ The song list is a JSON file (default ``$GUITAR_TABBER_DATA/songs/songs.json``):
         "tab": "tabs/artist-title.gp5",        # optional, relative to the list file
         "track": 0,                            # guitar track in the Guitar Pro file
         "measures": [1, 24],                   # optional printed bar range
-        "source": "Songsterr rev 123 / UG 4.8* (1.2k ratings)",
+        "source": "UG Guitar Pro ver 1, 4.8* (1.2k ratings)",
+        "tab_url": "https://...",              # optional: where to get the tab file
         "tags": ["fingerpick", "acoustic", "full-band"]
       }
     ]
@@ -61,6 +62,20 @@ def _to_wav(src: Path, dest: Path, start=None, end=None, already_clipped=False) 
     subprocess.run(cmd + ["-i", str(src), "-ac", "1", "-ar", "44100", str(dest)], check=True)
 
 
+GP_EXTS = (".gp5", ".gp4", ".gp3", ".gtp")
+
+
+def _find_tab(path: Path) -> Path:
+    """The tab file; a Guitar Pro tab may be saved as any of .gp3/.gp4/.gp5 (same stem)."""
+    path = Path(path).expanduser()
+    if path.exists() or path.suffix.lower() not in GP_EXTS:
+        return path
+    for ext in GP_EXTS:
+        if path.with_suffix(ext).exists():
+            return path.with_suffix(ext)
+    return path
+
+
 def fetch(path: str | None = None, realign: bool = False) -> None:
     from .align import align, read_tab, write_csv
 
@@ -80,8 +95,14 @@ def fetch(path: str | None = None, realign: bool = False) -> None:
             _to_wav(got, wav, song.get("start"), song.get("end"), already_clipped=bool(clipped))
         tab = song.get("tab")
         csv = folder / f"{name}.csv"
-        if tab and (realign or not csv.exists()):
-            tab_path = (mpath.parent / tab).expanduser()
+        tab_path = _find_tab(mpath.parent / tab) if tab else None
+        if tab_path and not tab_path.exists():
+            # A tab you still have to download yourself (e.g. behind a login): the
+            # song runs as listen-and-compare until the file is there.
+            hint = f" (get it from {song['tab_url']})" if song.get("tab_url") else ""
+            print(f"{name}: tab {tab_path} not found{hint}; listen-and-compare only", file=sys.stderr)
+            continue
+        if tab_path and (realign or not csv.exists()):
             measures = tuple(song["measures"]) if song.get("measures") else None
             notes, tags = read_tab(tab_path, song.get("track", 0), measures)
             aligned, info = align(notes, wav)

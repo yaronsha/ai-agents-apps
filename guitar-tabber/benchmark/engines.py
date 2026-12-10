@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import importlib
+import io
 import json
 import shlex
 import shutil
@@ -156,7 +158,10 @@ class BuiltinEngine(Engine):
         from guitar_tabber.tab import tab_fingerings
 
         t0 = time.perf_counter()
-        det = detect_notes_for_engine(Path(audio), self.name)
+        # basic-pitch's CoreML backend prints debug lines to stdout on every
+        # window; keep stdout for the report.
+        with contextlib.redirect_stdout(io.StringIO()):
+            det = detect_notes_for_engine(Path(audio), self.name)
         _, positions = tab_fingerings(det)
         secs = time.perf_counter() - t0
         return [TabNote(n.time, n.time + n.duration, float(n.midi),

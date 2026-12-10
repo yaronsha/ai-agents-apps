@@ -170,3 +170,26 @@ def test_guitar_pro_reader_unrolls_repeats(tmp_path):
     assert [(n.onset, n.string, n.fret, n.midi) for n in notes] == [
         (0.0, 5, 0, 64), (1.0, 4, 1, 60), (2.0, 5, 0, 64), (3.0, 4, 1, 60), (4.0, 0, 3, 43)]
     assert tags == set()
+
+
+def test_song_tab_found_under_any_guitar_pro_extension(tmp_path):
+    from benchmark.songs import _find_tab
+
+    (tmp_path / "song.gp4").write_bytes(b"")
+    assert _find_tab(tmp_path / "song.gp5") == tmp_path / "song.gp4"
+    assert _find_tab(tmp_path / "other.gp5") == tmp_path / "other.gp5"  # missing stays missing
+    assert _find_tab(tmp_path / "song.csv") == tmp_path / "song.csv"
+
+
+def test_songs_with_missing_tab_stay_listen_and_compare(tmp_path, monkeypatch, capsys):
+    from benchmark import songs
+
+    monkeypatch.setenv("GUITAR_TABBER_DATA", str(tmp_path))
+    folder = tmp_path / "songs"
+    folder.mkdir()
+    (folder / "a.wav").write_bytes(b"")  # already downloaded
+    (folder / "songs.json").write_text(json.dumps([
+        {"name": "a", "url": "x", "tab": "tabs/a.gp5", "tab_url": "https://example.org/a"}]))
+    songs.fetch()
+    assert "https://example.org/a" in capsys.readouterr().err
+    assert not (folder / "a.csv").exists()
