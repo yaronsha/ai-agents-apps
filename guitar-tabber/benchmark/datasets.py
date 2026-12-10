@@ -299,10 +299,12 @@ def load_guitarset_mix(split: str, snr_db: float = 0.0, audio: str = "mic") -> l
 
     clean = load_guitarset(split, audio)
     backings = _musdb_backings()
-    out_dir = data_dir() / "guitarset-mix" / f"snr{snr_db:+g}"
+    out_dir = data_dir() / "guitarset-mix" / f"{audio}-snr{snr_db:+g}"
     out_dir.mkdir(parents=True, exist_ok=True)
     tracks = []
-    for k, t in enumerate(clean):
+    for t in clean:
+        # Stable per track, whatever the split: the same id always gets the same backing
+        k = int(hashlib.sha1(t.id.encode()).hexdigest(), 16)
         back = backings[k % len(backings)]
         dest = out_dir / f"{t.id}.wav"
         if not dest.exists():

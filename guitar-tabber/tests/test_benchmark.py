@@ -379,3 +379,71 @@ def test_merge_tracks_counts_doubled_notes_once():
     a = [N(0.0, 64, 5, 0), N(1.0, 60, 4, 1)]
     b = [N(0.01, 64, 4, 5), N(0.5, 55, 3, 0)]
     assert [(n.onset, n.midi) for n in merge_tracks([a, b])] == [(0.0, 64), (0.5, 55), (1.0, 60)]
+
+
+def test_guitar_pro_tempo_from_other_track_and_skipped_bars(tmp_path):
+    gp = pytest.importorskip("guitarpro")
+    from guitarpro import models as m
+
+    from benchmark.align import read_tab
+
+    song = m.Song()
+    song.tempo = 120
+    song.tracks.append(m.Track(song, number=2, strings=[m.GuitarString(i + 1, v) for i, v in
+                                                        enumerate((64, 59, 55, 50, 45, 40))]))
+    for t in song.tracks[1:]:
+        t.measures = [m.Measure(t, song.measureHeaders[0])]
+    for num in (2, 3):
+        prev = song.measureHeaders[-1]
+        h = m.MeasureHeader(number=num, start=prev.start + prev.length)
+        song.addMeasureHeader(h)
+        for t in song.tracks:
+            t.measures.append(m.Measure(t, h))
+
+    def beat(track, bar, fret=None, tempo=None):
+        meas = song.tracks[track].measures[bar]
+        b = m.Beat(meas.voices[0], start=meas.header.start, duration=m.Duration(value=1))  # whole note
+        b.status = m.BeatStatus.normal
+        if fret is not None:
+            b.notes.append(m.Note(b, value=fret, string=1, type=m.NoteType.normal))
+        if tempo is not None:
+            b.effect.mixTableChange = m.MixTableChange(tempo=m.MixTableItem(value=tempo))
+        meas.voices[0].beats.append(b)
+
+    for bar in range(3):
+        beat(0, bar, fret=bar)
+    beat(1, 1, tempo=60)  # tempo change lives on the other track, in bar 2
+    gp.write(song, str(tmp_path / "t.gp5"))
+
+    notes, _ = read_tab(tmp_path / "t.gp5")
+    # bar 1 at 120 bpm = 2 s; bars 2 and 3 at 60 bpm = 4 s each
+    assert [(n.onset, n.offset) for n in notes] == [(0.0, 2.0), (2.0, 6.0), (6.0, 10.0)]
+    only3, _ = read_tab(tmp_path / "t.gp5", measures=(3, 3))
+    assert [(n.onset, n.offset, n.fret) for n in only3] == [(0.0, 4.0, 2)]
+
+
+def test_frame_tab_counts_untabbed_notes_as_misses():
+    ref = [N(0.0, 64, 5, 0, dur=1.0)]
+    s = score_track(ref, [N(0.0, 64, dur=1.0)])
+    hits, n_ref, n_est = s.frame_tab
+    assert hits == 0 and n_est == n_ref > 0
+
+
+def test_ytdlp_fallback_is_never_marked_clipped(tmp_path, monkeypatch):
+    """On main, guitar_tabber.youtube is missing: the full video comes back and must still be clipped."""
+    import subprocess
+
+    from benchmark import songs
+
+    monkeypatch.setitem(sys.modules, "guitar_tabber.youtube", None)  # import fails like on main
+    monkeypatch.setattr(songs.shutil, "which", lambda name: "/usr/bin/" + name if name == "yt-dlp" else None)
+
+    def fake_run(cmd, **kw):
+        if "--get-id" in cmd:
+            return subprocess.CompletedProcess(cmd, 0, stdout="abc123\n")
+        (tmp_path / "abc123.wav").write_bytes(b"")
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(songs.subprocess, "run", fake_run)
+    path, clipped = songs._download("https://youtu.be/x", tmp_path, "0:10", "0:20")
+    assert path == tmp_path / "abc123.wav" and clipped is False

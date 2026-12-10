@@ -73,8 +73,30 @@ def read_guitar_pro(path: Path, track: int = 0, measures: tuple[int, int] | None
         tags.add("capo")
 
     headers = song.measureHeaders
-    tempo = float(song.tempo)
-    clock = 0.0  # seconds at the start of the current measure
+    # Tempo changes can sit on any track (usually track 1) and in bars that
+    # ``measures`` drops, so collect them from every track up front, by tick.
+    changes = {0: float(song.tempo)}
+    for other in song.tracks:
+        for m in other.measures:
+            for v in m.voices:
+                for b in v.beats:
+                    mix = b.effect.mixTableChange if b.effect else None
+                    if mix is not None and mix.tempo is not None and mix.tempo.value:
+                        changes[b.start] = float(mix.tempo.value)
+    ticks = sorted(changes)
+
+    def secs(t0: int, t1: int) -> float:
+        """Seconds between two ticks under the tempo map (960 ticks per quarter)."""
+        total, t = 0.0, t0
+        while t < t1:
+            k = max(0, np.searchsorted(ticks, t, "right") - 1)
+            nxt = ticks[k + 1] if k + 1 < len(ticks) else t1
+            seg_end = min(t1, nxt if nxt > t else t1)
+            total += (seg_end - t) / 960.0 * 60.0 / changes[ticks[k]]
+            t = seg_end
+        return total
+
+    clock = 0.0  # seconds at the start of the current (kept) measure
     notes: list[TabNote] = []
     ringing: dict[int, int] = {}  # string -> index in notes, for ties
     for mi in _playback_order(headers):
@@ -82,14 +104,9 @@ def read_guitar_pro(path: Path, track: int = 0, measures: tuple[int, int] | None
         if measures and not measures[0] <= h.number <= measures[1]:
             continue
         beats = sorted((b for v in measure.voices for b in v.beats), key=lambda b: b.start)
-        cursor_tick, cursor_sec = h.start, clock
         for b in beats:
-            cursor_sec += (b.start - cursor_tick) / 960.0 * 60.0 / tempo
-            cursor_tick = b.start
-            mix = b.effect.mixTableChange if b.effect else None
-            if mix is not None and mix.tempo is not None and mix.tempo.value:
-                tempo = float(mix.tempo.value)
-            dur = b.duration.time / 960.0 * 60.0 / tempo
+            cursor_sec = clock + secs(h.start, b.start)
+            dur = secs(b.start, b.start + b.duration.time)
             for n in b.notes:
                 s = 6 - n.string  # GP string 1 = high e
                 if n.type.name == "tie" and s in ringing:
@@ -102,7 +119,7 @@ def read_guitar_pro(path: Path, track: int = 0, measures: tuple[int, int] | None
                 fret = n.value + capo
                 notes.append(TabNote(cursor_sec, cursor_sec + dur, float(tuning[s] + fret), s, fret))
                 ringing[s] = len(notes) - 1
-        clock += h.length / 960.0 * 60.0 / tempo
+        clock += secs(h.start, h.start + h.length)
     return sorted(notes, key=lambda n: (n.onset, n.string)), tags
 
 

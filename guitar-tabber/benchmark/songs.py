@@ -38,12 +38,14 @@ def manifest_path(path: str | None = None) -> Path:
     return Path(path).expanduser() if path else data_dir() / "songs" / "songs.json"
 
 
-def _download(url: str, out_dir: Path, start, end) -> Path:
+def _download(url: str, out_dir: Path, start, end) -> tuple[Path, bool]:
+    """Returns (audio path, whether it is already clipped to start/end)."""
     try:
         sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
         from guitar_tabber.youtube import download_mp3, parse_time  # claude-main branch
 
-        return download_mp3(url, out_dir, start=parse_time(start), end=parse_time(end))
+        clip = download_mp3(url, out_dir, start=parse_time(start), end=parse_time(end))
+        return clip, bool(start or end)
     except ImportError:
         pass
     if not shutil.which("yt-dlp"):
@@ -57,7 +59,7 @@ def _download(url: str, out_dir: Path, start, end) -> Path:
     if not wav.exists():
         tmpl = str(out_dir / "%(id)s.%(ext)s")
         subprocess.run(["yt-dlp", *js, "-x", "--audio-format", "wav", "--no-playlist", "-o", tmpl, url], check=True)
-    return wav
+    return wav, False
 
 
 def _to_wav(src: Path, dest: Path, start=None, end=None, already_clipped=False) -> None:
@@ -95,11 +97,20 @@ def fetch(path: str | None = None, realign: bool = False) -> None:
     for song in songs:
         name = song["name"]
         wav = folder / f"{name}.wav"
-        if not wav.exists():
-            print(f"{name}: downloading", file=sys.stderr)
-            got = _download(song["url"], raw, song.get("start"), song.get("end"))
-            clipped = "guitar_tabber" in sys.modules and (song.get("start") or song.get("end"))
-            _to_wav(got, wav, song.get("start"), song.get("end"), already_clipped=bool(clipped))
+        # The clip actually applied is recorded next to the wav; a wav made before
+        # that (or with other start/end) is rebuilt, and its tab realigned.
+        clip_file = folder / f"{name}.clip.json"
+        want = {"url": song["url"], "start": song.get("start"), "end": song.get("end")}
+        have = json.loads(clip_file.read_text()) if clip_file.exists() else None
+        stale = wav.exists() and have != want and (have is not None or want["start"] or want["end"])
+        if not wav.exists() or stale:
+            print(f"{name}: {'re-clipping' if stale else 'downloading'}", file=sys.stderr)
+            got, clipped = _download(song["url"], raw, song.get("start"), song.get("end"))
+            _to_wav(got, wav, song.get("start"), song.get("end"), already_clipped=clipped)
+            clip_file.write_text(json.dumps(want))
+            realign_this = True
+        else:
+            realign_this = False
         tab = song.get("tab")
         csv = folder / f"{name}.csv"
         tab_path = _find_tab(mpath.parent / tab) if tab else None
@@ -109,7 +120,7 @@ def fetch(path: str | None = None, realign: bool = False) -> None:
             hint = f" (get it from {song['tab_url']})" if song.get("tab_url") else ""
             print(f"{name}: tab {tab_path} not found{hint}; listen-and-compare only", file=sys.stderr)
             continue
-        if tab_path and (realign or not csv.exists()):
+        if tab_path and (realign or realign_this or not csv.exists()):
             measures = tuple(song["measures"]) if song.get("measures") else None
             notes, tags = read_tab(tab_path, song.get("track", 0), measures)
             aligned, info = align(notes, wav)

@@ -166,7 +166,8 @@ def score_track(ref: list[TabNote], est: list[TabNote]) -> TrackScore:
     est_tab = [n for n in est if n.has_tab] if ref_tab else []
     tab_frames = (0, 0, 0)
     if ref_tab:
-        tab_frames = _frame_counts(ref_tab, est_tab, key=lambda n: (n.string, n.fret))
+        # Untabbed estimated notes stay in, as a label that never matches (as in tab_f1)
+        tab_frames = _frame_counts(ref_tab, est, key=lambda n: (n.string, n.fret) if n.has_tab else "untabbed")
     return TrackScore(
         n_ref=len(ref),
         n_est=len(est),

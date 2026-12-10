@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import importlib
 import io
 import json
@@ -104,7 +105,10 @@ class Separator:
             if not p.exists():
                 raise FileNotFoundError(p)
             return p
-        dest = self.cache / track.dataset.replace(":", "_") / f"{track.id}.wav"
+        # Same id can name different audio (guitarset-mix per --snr, mic vs pickup),
+        # so the key includes the source file's path.
+        src = hashlib.sha1(str(Path(track.audio).resolve()).encode()).hexdigest()[:10]
+        dest = self.cache / track.dataset.replace(":", "_") / f"{track.id}__{src}.wav"
         if dest.exists():
             return dest
         dest.parent.mkdir(parents=True, exist_ok=True)
