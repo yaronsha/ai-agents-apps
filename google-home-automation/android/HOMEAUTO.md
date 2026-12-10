@@ -24,3 +24,20 @@ Based on [google-home-api-sample-app-android](https://github.com/google-home/goo
 
 - `goToLiftPercentage` actions come back with a `BlockedAction` **warning** (Google Home's script editor shows the same thing). The automation is still `isValid`.
 - Android 16 shows a 16 KB page-size warning dialog for debug builds, because of the SDK's native libraries. It's harmless.
+
+## Text → automation (LLM)
+
+The Automations tab has a "Describe an automation" field. The flow is in `llm/`:
+
+1. `TextToAutomation` reads WindowCovering devices, room names and existing automation names from the structure.
+2. `LlmPrompt.schemaFor` loads `automation.schema.json` (asset symlink) and swaps `$defs.DeviceId` for an enum of the real device ids.
+3. `OpenAiClient` calls the Responses API (`gpt-6-luna`, reasoning effort `low`) with a strict `json_schema`. `toStrict` makes optional fields nullable and drops keywords strict mode rejects; `AutomationSpec` still enforces them after parsing.
+4. Parse, translate, `createAutomation`. Any error (bad JSON, unknown device, duplicate name) goes back to the LLM once.
+
+Add to `local.properties` (dev only, the key ends up in the APK):
+```
+OPENAI_API_KEY=sk-...
+# optional, default gpt-6-luna
+OPENAI_MODEL=gpt-6-luna
+```
+Logs: `adb logcat -s HomeAuto`.

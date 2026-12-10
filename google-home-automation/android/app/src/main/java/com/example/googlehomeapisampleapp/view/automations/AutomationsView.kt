@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.yaronsha.homeauto.createExampleAutomation
+import com.yaronsha.homeauto.llm.TextAutomationBar
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -193,6 +194,9 @@ fun AutomationsView(
             }
           }
         }
+
+        TextAutomationBar(homeAppVM)
+
 
         Column(
           modifier =

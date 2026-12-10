@@ -14,6 +14,7 @@ android {
   // Shared with the JVM-tested model and the schema examples (google-home-automation/{model,schema}).
   sourceSets["main"].java.srcDir("../../model/src/main/kotlin")
   sourceSets["main"].assets.srcDir("../../schema/examples")
+  sourceSets["main"].assets.srcDir("src/main/schema-asset")
   namespace = "com.example.googlehomeapisampleapp"
   compileSdk = 36
 
@@ -42,6 +43,12 @@ android {
         ?: "YOUR_DEFAULT_WEB_CLIENT_ID"
     val webClientIdDev = webClientIdDevRaw.replace("\"", "")
     buildConfigField("String", "DEFAULT_WEB_CLIENT_ID", "\"$webClientIdDev\"")
+
+    // Dev only: the key ships in the APK. Move behind a proxy before sharing builds.
+    val openAiKey = localProperties.getProperty("OPENAI_API_KEY") ?: project.findProperty("OPENAI_API_KEY") as? String ?: ""
+    val openAiModel = localProperties.getProperty("OPENAI_MODEL") ?: "gpt-6-luna"
+    buildConfigField("String", "OPENAI_API_KEY", "\"$openAiKey\"")
+    buildConfigField("String", "OPENAI_MODEL", "\"$openAiModel\"")
 
     // Note: PLAYGROUND_OAUTH_CLIENT_ID is only required for the Google Home Playground simulation
     // to retrieve the auth code via a web redirect (Custom Tabs).
@@ -75,6 +82,7 @@ android {
 
 dependencies {
   // Library dependencies:
+  testImplementation(kotlin("test-junit"))
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.activity.compose)
