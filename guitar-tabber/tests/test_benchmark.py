@@ -236,3 +236,43 @@ def test_babyslakh_stems_on_disk_count_despite_audio_rendered_false(tmp_path, mo
     assert len(tracks) == 1
     assert [n.midi for n in tracks[0].ref] == [52.0]
     assert "keys" in tracks[0].tags
+
+
+def test_fetch_resumes_a_cut_off_download_and_checks_md5(tmp_path, monkeypatch):
+    import hashlib
+    import io
+
+    from benchmark import datasets
+
+    payload = bytes(range(256)) * 40
+    calls = []
+
+    class Resp(io.BytesIO):
+        def __init__(self, data, status):
+            super().__init__(data)
+            self.status, self.headers = status, {"Content-Length": str(len(data))}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def fake_urlopen(req, timeout=None):
+        rng = req.headers.get("Range")
+        start = int(rng.split("=")[1].rstrip("-")) if rng else 0
+        calls.append(start)
+        end = len(payload) if calls[1:] else 3000  # first transfer is cut off
+        return Resp(payload[start:end], 206 if rng else 200)
+
+    monkeypatch.setattr(datasets.urllib.request, "urlopen", fake_urlopen)
+    dest = tmp_path / "x.zip"
+    datasets._fetch("http://example.org/x.zip", dest, len(payload), hashlib.md5(payload).hexdigest())
+    assert dest.read_bytes() == payload
+    assert calls == [0, 3000]
+
+    # an earlier truncated file (kept by the old downloader) is resumed, not trusted
+    dest.write_bytes(payload[:1000])
+    calls.clear()
+    datasets._fetch("http://example.org/x.zip", dest, len(payload))
+    assert dest.read_bytes() == payload and calls[0] == 1000

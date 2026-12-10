@@ -7,12 +7,14 @@ Everything lands under the data folder (``$GUITAR_TABBER_DATA`` or
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import os
 import shutil
 import subprocess
 import sys
 import tarfile
+import time
 import urllib.request
 import zipfile
 from dataclasses import dataclass, field
@@ -51,21 +53,58 @@ ZENODO = {
 }
 
 
-def _fetch(url: str, dest: Path) -> None:
-    if dest.exists():
-        print(f"  have {dest.name}")
-        return
+def _md5(path: Path) -> str:
+    h = hashlib.md5()
+    with open(path, "rb") as f:
+        while chunk := f.read(1 << 22):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _fetch(url: str, dest: Path, size: int | None = None, md5: str | None = None, retries: int = 5) -> None:
+    """Download ``url`` to ``dest``, resuming a cut-off transfer, and check size/md5.
+
+    Zenodo drops long transfers now and then; urllib just sees EOF, so without
+    the size check a truncated archive would be kept (MUSDB18 came down 4.0 of
+    4.7 GB and failed later as "not a zip file").
+    """
     tmp = dest.with_suffix(dest.suffix + ".part")
+    if dest.exists():
+        if size is None or dest.stat().st_size == size:
+            print(f"  have {dest.name}")
+            return
+        print(f"  {dest.name} is {dest.stat().st_size} of {size} bytes: resuming", file=sys.stderr)
+        dest.rename(tmp)
     print(f"  downloading {url}")
-    with urllib.request.urlopen(url) as resp, open(tmp, "wb") as out:
-        total = int(resp.headers.get("Content-Length") or 0)
-        done = 0
-        while chunk := resp.read(1 << 20):
-            out.write(chunk)
-            done += len(chunk)
-            if total:
-                print(f"\r  {done / total:6.1%} of {total / 1e6:.0f} MB", end="", file=sys.stderr)
-    print(file=sys.stderr)
+    for attempt in range(retries):
+        done = tmp.stat().st_size if tmp.exists() else 0
+        if size is not None and done >= size:
+            break
+        req = urllib.request.Request(url, headers={"Range": f"bytes={done}-"} if done else {})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                if done and resp.status != 206:  # server ignored the range: start over
+                    done = 0
+                total = size or (done + int(resp.headers.get("Content-Length") or 0))
+                with open(tmp, "ab" if done else "wb") as out:
+                    while chunk := resp.read(1 << 20):
+                        out.write(chunk)
+                        done += len(chunk)
+                        if total:
+                            print(f"\r  {done / total:6.1%} of {total / 1e6:.0f} MB", end="", file=sys.stderr)
+            print(file=sys.stderr)
+            if size is None or done >= size:
+                break
+            print(f"  transfer cut off at {done / 1e6:.0f} MB; resuming", file=sys.stderr)
+        except OSError as exc:  # URLError, timeouts, resets
+            print(f"\n  {type(exc).__name__}: {exc}; retrying ({attempt + 1}/{retries})", file=sys.stderr)
+            time.sleep(min(60, 5 * 2 ** attempt))
+    got = tmp.stat().st_size if tmp.exists() else 0
+    if size is not None and got != size:
+        raise SystemExit(f"{dest.name}: got {got} of {size} bytes after {retries} tries; run download again to resume")
+    if md5 and _md5(tmp) != md5:
+        tmp.unlink()
+        raise SystemExit(f"{dest.name}: md5 mismatch, deleted; run download again")
     tmp.rename(dest)
 
 
@@ -92,15 +131,17 @@ def download(name: str) -> Path:
     folder = data_dir() / name.split("-")[0]
     folder.mkdir(parents=True, exist_ok=True)
     with urllib.request.urlopen(f"https://zenodo.org/api/records/{record}") as r:
-        files = {f["key"]: f["links"]["self"] for f in json.load(r)["files"]}
+        files = {f["key"]: f for f in json.load(r)["files"]}
     for key in names or sorted(files):
-        url = files.get(key) or f"https://zenodo.org/records/{record}/files/{key}?download=1"
+        meta = files.get(key, {})
+        url = meta.get("links", {}).get("self") or f"https://zenodo.org/records/{record}/files/{key}?download=1"
+        checksum = str(meta.get("checksum", ""))
         dest = folder / "_archives" / key
         if (folder / f".unpacked-{key}").exists() or (folder / key).exists():
             print(f"  have {key}")  # already unpacked: archive may have been deleted
             continue
         dest.parent.mkdir(exist_ok=True)
-        _fetch(url, dest)
+        _fetch(url, dest, meta.get("size"), checksum[4:] if checksum.startswith("md5:") else None)
         if dest.suffix in (".zip", ".gz", ".tgz"):
             _unpack(dest, folder)
         else:
