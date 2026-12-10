@@ -2,28 +2,49 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/yaronsha/ai-agents-apps/google-home-automation/schema/automation.schema.json",
   "title": "AutomationSpec",
-  "description": "One Google Home automation: at a clock time (optionally on given weekdays), move window coverings to open percentages, with delays between steps. The app replaces $defs.DeviceId with an enum of window-covering device ids from the Discovery API before calling the LLM.",
+  "description": "One Google Home automation: at a clock time (optionally on given weekdays), move window coverings to open percentages, with delays between steps. The app replaces $defs.DeviceId with an enum of ids of devices that have the OpenClose or WindowCovering trait from the Discovery API before calling the LLM.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "metadata", "starter", "actions"],
+  "required": [
+    "version",
+    "metadata",
+    "starter",
+    "actions"
+  ],
   "properties": {
-    "version": { "const": 1 },
+    "version": {
+      "const": 1
+    },
     "metadata": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name"],
+      "required": [
+        "name"
+      ],
       "properties": {
-        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
-        "description": { "type": "string", "maxLength": 1000 }
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        }
       }
     },
     "starter": {
       "description": "No weekdays -> Time.ScheduledTimeEvent.clockTime (daily); with weekdays -> Time.RecurringClockTimeScheduledEvent cron. Needs a street address on the structure.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["type", "at"],
+      "required": [
+        "type",
+        "at"
+      ],
       "properties": {
-        "type": { "const": "time.schedule" },
+        "type": {
+          "const": "time.schedule"
+        },
         "at": {
           "description": "24h local time HH:MM.",
           "type": "string",
@@ -35,52 +56,90 @@
           "minItems": 1,
           "maxItems": 7,
           "uniqueItems": true,
-          "items": { "enum": ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"] }
+          "items": {
+            "enum": [
+              "SUN",
+              "MON",
+              "TUE",
+              "WED",
+              "THU",
+              "FRI",
+              "SAT"
+            ]
+          }
         }
       }
     },
     "actions": {
-      "description": "Executed in order.",
+      "description": "Executed in order. Must include at least one blind action.",
       "type": "array",
       "minItems": 1,
       "items": {
         "anyOf": [
-          { "$ref": "#/$defs/OpenCloseCommand" },
-          { "$ref": "#/$defs/DelayAction" }
+          {
+            "$ref": "#/$defs/OpenCloseCommand"
+          },
+          {
+            "$ref": "#/$defs/DelayAction"
+          }
         ]
+      },
+      "contains": {
+        "$ref": "#/$defs/OpenCloseCommand"
       }
     }
   },
   "$defs": {
     "DeviceId": {
-      "description": "HomeDevice.id from the Discovery API. Replaced at runtime by { \"enum\": [<window covering ids>] }.",
+      "description": "HomeDevice.id from the Discovery API. Replaced at runtime by { \"enum\": [<ids of devices with OpenClose or WindowCovering>] }.",
       "type": "string",
       "minLength": 1
     },
     "OpenCloseCommand": {
-      "description": "100 -> WindowCovering.upOrOpen(); 0 -> downOrClose(); else goToLiftPercentage((100 - openPercent) * 100), since Matter uses 0 = fully open. Several devices run in parallel.",
+      "description": "0 = closed, 100 = fully open (user-facing). The translator picks per device: Google OpenClose -> goToOpenPercentage(openPercent); Matter WindowCovering -> goToLiftPercentage((100 - openPercent) * 100). Several devices run in parallel.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["type", "devices", "openPercent"],
+      "required": [
+        "type",
+        "devices",
+        "openPercent"
+      ],
       "properties": {
-        "type": { "const": "device.command.OpenClose" },
+        "type": {
+          "const": "device.command.OpenClose"
+        },
         "devices": {
           "type": "array",
           "minItems": 1,
           "uniqueItems": true,
-          "items": { "$ref": "#/$defs/DeviceId" }
+          "items": {
+            "$ref": "#/$defs/DeviceId"
+          }
         },
-        "openPercent": { "type": "integer", "minimum": 0, "maximum": 100 }
+        "openPercent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        }
       }
     },
     "DelayAction": {
-      "description": "delayFor(Duration). ISO-8601, e.g. PT5M, PT30S, PT1H.",
+      "description": "delayFor(Duration). ISO-8601, e.g. PT5M, PT30S, PT1H. Must be > 0.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["type", "for"],
+      "required": [
+        "type",
+        "for"
+      ],
       "properties": {
-        "type": { "const": "time.delay" },
-        "for": { "type": "string", "pattern": "^PT(?=\\d)(\\d+H)?(\\d+M)?(\\d+S)?$" }
+        "type": {
+          "const": "time.delay"
+        },
+        "for": {
+          "type": "string",
+          "minLength": 3,
+          "pattern": "^PT(\\d+H)?(\\d+M)?(\\d+S)?$"
+        }
       }
     }
   }
