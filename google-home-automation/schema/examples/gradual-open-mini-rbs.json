@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "metadata": {
+    "name": "פתיחה הדרגתית MINI-RBS (א'-ג', ה' 08:00-08:35)",
+    "description": "פתיחה הדרגתית בימי ראשון, שני, שלישי וחמישי מ-7% עד 55% ב-08:30 ופתיחה מלאה (100%) ב-08:35"
+  },
+  "starters": [
+    { "type": "time.schedule", "at": "08:00", "weekdays": ["SUN", "MON", "TUE", "THU"] }
+  ],
+  "actions": [
+    { "type": "device.command.OpenClose", "devices": ["MINI-RBS-BEDROOM-ID"], "openPercent": 7 },
+    { "type": "time.delay", "for": "PT5M" },
+    { "type": "device.command.OpenClose", "devices": ["MINI-RBS-BEDROOM-ID"], "openPercent": 12 },
+    { "type": "time.delay", "for": "PT5M" },
+    { "type": "device.command.OpenClose", "devices": ["MINI-RBS-BEDROOM-ID"], "openPercent": 18 },
+    { "type": "time.delay", "for": "PT5M" },
+    { "type": "device.command.OpenClose", "devices": ["MINI-RBS-BEDROOM-ID"], "openPercent": 25 },
+    { "type": "time.delay", "for": "PT5M" },
+    { "type": "device.command.OpenClose", "devices": ["MINI-RBS-BEDROOM-ID"], "openPercent": 34 },
+    { "type": "time.delay", "for": "PT5M" },
+    { "type": "device.command.OpenClose", "devices": ["MINI-RBS-BEDROOM-ID"], "openPercent": 44 },
+    { "type": "time.delay", "for": "PT5M" },
+    { "type": "device.command.OpenClose", "devices": ["MINI-RBS-BEDROOM-ID"], "openPercent": 55 },
+    { "type": "time.delay", "for": "PT5M" },
+    { "type": "device.command.OpenClose", "devices": ["MINI-RBS-BEDROOM-ID"], "openPercent": 100 }
+  ]
+}
