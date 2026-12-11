@@ -33,7 +33,7 @@ def _rtf(rows) -> str:
 
 def _subsets(rows: list[dict], by: list[str]) -> list[tuple[str, list[dict]]]:
     out = [("all", rows)]
-    for tag in list(TEXTURES) + list(by):
+    for tag in dict.fromkeys(list(TEXTURES) + list(by)):  # a tag named twice gets one row
         sub = [r for r in rows if tag in r["tags"]]
         if sub and len(sub) < len(rows):
             out.append((tag, sub))
@@ -50,6 +50,8 @@ def render_report(results: list[dict], by: list[str] | None = None) -> str:
     by = by or []
     groups: dict[tuple, list[dict]] = defaultdict(list)
     for res in results:
+        if not isinstance(res, dict) or "tracks" not in res or "dataset" not in res:
+            continue  # not a run result (e.g. a train-fretter report in the same folder)
         groups[(res["dataset"], res["split"], res["input"])].append(res)
 
     lines: list[str] = []

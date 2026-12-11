@@ -97,3 +97,22 @@ def test_train_fretter_cli_on_fake_guitarset(tmp_path, monkeypatch):
     model = load_model(out)
     assert model.string_counts and model.meta["epochs"] == 2
     assert set(json.loads((tmp_path / "r.json").read_text())["cv"]) == {"00", "01"}
+
+
+def test_fixed_weights_are_not_trained_and_zero_epochs_keeps_them():
+    pytest.importorskip("scipy")
+    from benchmark.train_fretter import piece_from_notes, train
+
+    habit = ["D9", "G7", "G9", "B8", "B10", "e7", "B10", "B8", "G9", "G7", "D9", "D7"]
+    pieces = [piece_from_notes("t", "p", set(), _tab_notes(habit))]
+    m0 = train(pieces, epochs=0, fixed={"prior": 0.5})
+    assert m0.weights == {**FretModel().weights, "prior": 0.5}
+    m = train(pieces, epochs=3, fixed={"prior": 0.0, "shift": 2.0}, log=lambda s: None)
+    assert m.weights["prior"] == 0.0 and m.weights["shift"] == pytest.approx(2.0)
+
+
+def test_report_skips_files_that_are_not_run_results():
+    pytest.importorskip("scipy")
+    from benchmark.report import render_report
+
+    assert render_report([{"cv": {}}]) == ""

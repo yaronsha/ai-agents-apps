@@ -60,12 +60,21 @@ class Fretter:
         if spec == "app":
             self.name = "appfret"
             self._fn = _app_fret
+        elif spec.startswith("model:"):  # app decoder with a given fret model JSON (issue #92)
+            from guitar_tabber.fret_decoder import load_model
+
+            path = Path(spec[len("model:"):]).expanduser()
+            model = load_model(path) if str(path) != "default" else load_model("default")
+            if str(path) != "default" and not path.exists():
+                raise SystemExit(f"fret model {path} not found")
+            self.name = f"fret-{path.stem}"
+            self._fn = lambda notes: _app_fret(notes, model)
         elif spec.startswith("plugin:"):
             mod, fn = _load_attr(spec[len("plugin:"):])
             self.name = getattr(mod, "NAME", spec.rsplit(":", 1)[-1])
             self._fn = lambda notes: [note_from_dict(d) for d in fn([note_to_dict(n) for n in notes])]
         else:
-            raise SystemExit(f"Unknown fretter {spec!r}: use 'app' or 'plugin:module:function'")
+            raise SystemExit(f"Unknown fretter {spec!r}: use 'app', 'model:PATH.json' or 'plugin:module:function'")
 
     def __call__(self, notes: list[TabNote]) -> list[TabNote]:
         bare = [TabNote(n.onset, n.offset, n.midi) for n in notes]

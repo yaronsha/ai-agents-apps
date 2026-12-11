@@ -51,6 +51,7 @@ STATIC = (
     "hand_9_12",
     "hand_13",
     "span",  # fret span of the fretted notes in the frame
+    "open",  # number of open strings
 )
 # Transition features: one value per pair of states in consecutive frames
 TRANSITION = (
@@ -79,6 +80,7 @@ DEFAULT_WEIGHTS = {
     "hand_9_12": 0.0,
     "hand_13": 0.0,
     "span": 0.0,
+    "open": 0.0,
     "shift": 2.0,
     "move": 0.5,
     "shift_rest": 0.2,
@@ -181,6 +183,7 @@ def _static_features(fingering: Fingering, h: int, model: FretModel, wide: bool)
         f[7] = 1.0 if 9 <= h <= 12 else 0.0
         f[8] = 1.0 if h >= 13 else 0.0
         f[9] = (max(fretted) - min(fretted)) / 4.0
+    f[10] = n_open
     return f
 
 

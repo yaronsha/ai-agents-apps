@@ -225,7 +225,7 @@ def build_parser() -> argparse.ArgumentParser:
     track_args(r)
     r.add_argument("--engine", action="append", required=True,
                    help="basic-pitch | pyin | oracle-fretting | plugin:mod:fn | predictions:DIR (repeatable)")
-    r.add_argument("--fretter", default="app", help="app | plugin:mod:fn(notes) -> notes with string/fret")
+    r.add_argument("--fretter", default="app", help="app | model:PATH.json (fret decoder model) | plugin:mod:fn(notes) -> notes with string/fret")
     r.add_argument("--refret", action="store_true", help="re-finger every engine's notes with --fretter")
     r.add_argument("--no-fill-tab", action="store_true", help="leave pitch-only output without string/fret")
     r.add_argument("--out", default=str(DEFAULT_OUT))
