@@ -47,7 +47,7 @@ def resolve_tuning(mode: str, track: Track) -> tuple[tuple[int, ...] | None, int
     return parse_tuning(mode), 0
 
 
-def finger(det, tuning, capo):
+def finger(det, tuning, capo, model=None):
     """
     App fingering of DetectedNotes under (tuning, capo) from resolve_tuning.
     Returns (positions with frets counted from the nut, the tuning used).
@@ -58,7 +58,7 @@ def finger(det, tuning, capo):
         from guitar_tabber.tuning import detect_tuning
 
         tuning, _ = detect_tuning(det, capo=capo)
-    _, positions = tab_fingerings(det, tuning=tuning, capo=capo)
+    _, positions = tab_fingerings(det, tuning=tuning, capo=capo, model=model)
     return [(p.string_index, p.fret + capo) if p else None for p in positions], tuple(tuning)
 
 
@@ -97,6 +97,15 @@ class Fretter:
         if spec == "app":
             self.name = "appfret"
             self._fn = _app_fret
+        elif spec.startswith("model:"):  # app decoder with a given fret model JSON (issue #92)
+            from guitar_tabber.fret_decoder import load_model
+
+            path = Path(spec[len("model:"):]).expanduser()
+            if str(path) != "default" and not path.exists():
+                raise SystemExit(f"fret model {path} not found")
+            model = load_model("default" if str(path) == "default" else path)
+            self.name = f"fret-{path.stem}"
+            self._fn = lambda notes, tuning, capo: _app_fret(notes, tuning, capo, model)
         elif spec.startswith("plugin:"):
             import inspect
 
@@ -112,7 +121,7 @@ class Fretter:
 
             self._fn = run
         else:
-            raise SystemExit(f"Unknown fretter {spec!r}: use 'app' or 'plugin:module:function'")
+            raise SystemExit(f"Unknown fretter {spec!r}: use 'app', 'model:PATH.json' or 'plugin:module:function'")
 
     def __call__(self, notes: list[TabNote], tuning=STANDARD, capo: int = 0) -> list[TabNote]:
         """``tuning`` None = detect it (app fretter only)."""
@@ -124,13 +133,13 @@ class Fretter:
         return out
 
 
-def _app_fret(notes: list[TabNote], tuning, capo):
+def _app_fret(notes: list[TabNote], tuning, capo, model=None):
     from guitar_tabber.pitch import DetectedNote
 
     notes = sorted(notes, key=lambda n: n.onset)
     det = [DetectedNote(n.onset, n.offset - n.onset, 440.0 * 2 ** ((n.midi - 69) / 12),
                         int(round(n.midi)), 1.0) for n in notes]
-    positions, used = finger(det, tuning, capo)
+    positions, used = finger(det, tuning, capo, model)
     return [TabNote(n.onset, n.offset, n.midi, *(p if p else (None, None)))
             for n, p in zip(notes, positions)], used
 

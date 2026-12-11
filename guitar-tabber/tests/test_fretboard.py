@@ -14,6 +14,12 @@ from guitar_tabber.tab import format_note_log, tab_fingerings  # noqa: E402
 STRINGS = "EADGBe"
 
 
+@pytest.fixture(autouse=True)
+def handtuned_costs(monkeypatch):
+    """These tests pin the hand-tuned hand-position logic, not the shipped learned prior."""
+    monkeypatch.setenv("GUITAR_TABBER_FRET_MODEL", "default")
+
+
 class Note(NamedTuple):
     """Stand-in for pitch.DetectedNote, which needs librosa to import."""
 

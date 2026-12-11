@@ -1,4 +1,4 @@
-"""python -m benchmark {download,tracks,run,report}. See benchmark/METRICS.md."""
+"""python -m benchmark {download,tracks,run,report,songs,align-check,train-fretter}. See benchmark/METRICS.md."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from . import datasets  # noqa: E402
 from .engines import TUNING_MODES, Fretter, Separator, make_engine, note_to_dict, resolve_tuning  # noqa: E402
 from .metrics import TabNote, score_track  # noqa: E402
 from .report import render_report  # noqa: E402
+from .train_fretter import add_parser as add_train_fretter  # noqa: E402
 
 DEFAULT_OUT = ROOT / "benchmark" / "results"
 
@@ -235,7 +236,7 @@ def build_parser() -> argparse.ArgumentParser:
     track_args(r)
     r.add_argument("--engine", action="append", required=True,
                    help="basic-pitch | pyin | oracle-fretting | plugin:mod:fn | predictions:DIR (repeatable)")
-    r.add_argument("--fretter", default="app", help="app | plugin:mod:fn(notes) -> notes with string/fret")
+    r.add_argument("--fretter", default="app", help="app | model:PATH.json (fret decoder model) | plugin:mod:fn(notes) -> notes with string/fret")
     r.add_argument("--refret", action="store_true", help="re-finger every engine's notes with --fretter")
     r.add_argument("--no-fill-tab", action="store_true", help="leave pitch-only output without string/fret")
     r.add_argument("--tuning", default="ref",
@@ -258,6 +259,8 @@ def build_parser() -> argparse.ArgumentParser:
     rep.add_argument("--by", action="append", help="extra tags to break out, e.g. bossa")
     rep.add_argument("--write", help="also write the markdown here")
     rep.set_defaults(func=cmd_report)
+
+    add_train_fretter(sub)
     return ap
 
 

@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from .fretboard import MAX_FRET, OPEN_STRING_MIDI, FretPosition, Tuning, map_sequence_with_cost
+from .fret_decoder import FretModel, decode_with_cost
+from .fretboard import MAX_FRET, OPEN_STRING_MIDI, FretPosition, Tuning
 
 if TYPE_CHECKING:  # pitch.py pulls in librosa; only the type is needed here
     from .pitch import DetectedNote
@@ -51,15 +52,17 @@ def _silences(
 
 
 def _fingerings(
-    clusters: list[list[DetectedNote]], tuning: Tuning, max_fret: int
+    clusters: list[list[DetectedNote]], tuning: Tuning, max_fret: int, model: FretModel | None = None
 ) -> tuple[list[tuple[FretPosition, ...]], float]:
     midis = [[n.midi for n in c] for c in clusters]
     # Rests depend on which notes are fretted (a held fretted note keeps the
     # hand busy, a ringing open string does not), and that depends on the
     # fingering. So pick fingerings assuming every note holds the hand, then
     # again with rests measured from the fretted notes of that first pick.
-    fingerings, _ = map_sequence_with_cost(midis, _silences(clusters, None), max_fret, tuning)
-    return map_sequence_with_cost(midis, _silences(clusters, fingerings), max_fret, tuning)
+    # Costs come from fret_decoder's model (learned from real tabs, issue #92;
+    # without a model file they are fretboard.py's hand-tuned costs).
+    fingerings, _ = decode_with_cost(midis, _silences(clusters, None), model, max_fret, tuning)
+    return decode_with_cost(midis, _silences(clusters, fingerings), model, max_fret, tuning)
 
 
 def tab_fingerings(
@@ -67,20 +70,22 @@ def tab_fingerings(
     chord_window: float = 0.05,
     tuning: Tuning = OPEN_STRING_MIDI,
     capo: int = 0,
+    model: FretModel | None = None,
 ) -> tuple[list[dict[int, int]], list[FretPosition | None]]:
     """
     Choose fingerings for the whole sequence.
 
     ``tuning`` is the open strings without the capo (low string first).
     With a capo, frets count from the capo, as tabs write them, and nothing
-    is placed behind it.
+    is placed behind it. ``model``: the fret decoder's weights (default
+    fret_decoder.load_model()).
 
     Returns (frames, positions): the chord frames for format_ascii_tab
     (string_index → fret) and the position chosen for each note, in order.
     """
     clusters = group_chords(notes, chord_window)
     sounding = tuple(m + capo for m in tuning)
-    fingerings, _ = _fingerings(clusters, sounding, MAX_FRET - capo)
+    fingerings, _ = _fingerings(clusters, sounding, MAX_FRET - capo, model)
 
     frames = [{p.string_index: p.fret for p in f} for f in fingerings if f]
     positions: list[FretPosition | None] = []
@@ -95,10 +100,11 @@ def fingering_cost(
     tuning: Tuning = OPEN_STRING_MIDI,
     max_fret: int = MAX_FRET,
     chord_window: float = 0.05,
+    model: FretModel | None = None,
 ) -> tuple[float, int]:
     """(path cost of the best fingering, notes with no position) under ``tuning``."""
     clusters = group_chords(notes, chord_window)
-    fingerings, cost = _fingerings(clusters, tuning, max_fret)
+    fingerings, cost = _fingerings(clusters, tuning, max_fret, model)
     placed = sum(1 for c, f in zip(clusters, fingerings) for n in c if any(p.midi == n.midi for p in f))
     return cost, len(notes) - placed
 
