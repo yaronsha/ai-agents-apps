@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import random
+import re
 import sys
 import time
 from dataclasses import dataclass
@@ -37,7 +38,7 @@ from guitar_tabber.fret_decoder import (
     path_features,
     viterbi,
 )
-from guitar_tabber.fretboard import OPEN_STRING_MIDI, FretPosition
+from guitar_tabber.fretboard import MAX_FRET, OPEN_STRING_MIDI, FretPosition
 
 from . import datasets
 from .metrics import CHORD_WINDOW, TabNote
@@ -65,7 +66,9 @@ class Piece:
 
 
 def piece_from_notes(tid: str, group: str, tags: set, notes: list[TabNote]) -> Piece | None:
-    tabbed = sorted((n for n in notes if n.has_tab), key=lambda n: (n.onset, n.string))
+    # Frets past MAX_FRET (some tabs write harmonics or 27+ fret necks) can't be decoded
+    tabbed = sorted((n for n in notes if n.has_tab and 0 <= n.fret <= MAX_FRET),
+                    key=lambda n: (n.onset, n.string))
     clusters: list[list[TabNote]] = []
     for n in tabbed:
         if clusters and n.onset - clusters[-1][0].onset <= CHORD_WINDOW:
@@ -109,10 +112,47 @@ def guitarset_pieces(players=PLAYERS) -> list[Piece]:
 GP_SUFFIXES = (".gp3", ".gp4", ".gp5", ".gtp", ".gp", ".gpx")
 
 
-def _benchmark_song_stems() -> set[str]:
-    """Tabs of the benchmark's songs: never train on them (they are the unseen test)."""
+def _squash(s: str) -> str:
+    s = re.sub(r"\(ver \d+\)", "", s.lower())
+    return re.sub(r"[^a-z0-9]", "", s)
+
+
+def _benchmark_song_keys() -> set[str]:
+    """
+    Tabs of the benchmark's songs must never be trained on (they are the unseen
+    test). Song files are named artist-title, so the key is the stem without its
+    first word: "gnr-sweet-child-o-mine" -> "sweetchildomine", which also matches
+    a download named "Guns N' Roses - Sweet Child O' Mine (ver 3).gp".
+    """
     tabs = datasets.data_dir() / "songs" / "tabs"
-    return {p.stem.lower() for p in tabs.glob("*")} if tabs.exists() else set()
+    if not tabs.exists():
+        return set()
+    keys = set()
+    for p in tabs.glob("*"):
+        words = re.split(r"[^a-z0-9]+", p.stem.lower())
+        keys.add(_squash("".join(words[1:]) if len(words) > 1 else p.stem))
+    return {k for k in keys if len(k) >= 5}
+
+
+def is_benchmark_song(path: Path, keys: set[str]) -> bool:
+    name = _squash(path.stem)
+    return any(k in name for k in keys)
+
+
+def _track_count(path: Path) -> int:
+    try:
+        if path.suffix.lower() in (".gp", ".gpx"):
+            import xml.etree.ElementTree as ET
+
+            from .align import gpif_xml
+
+            return len(list(ET.fromstring(gpif_xml(path)).find("Tracks")))
+        import guitarpro
+
+        return len(guitarpro.parse(str(path)).tracks)
+    except Exception as exc:
+        print(f"  {path.name}: unreadable ({type(exc).__name__}: {exc})", file=sys.stderr)
+        return 0
 
 
 def folder_pieces(folder: Path) -> list[Piece]:
@@ -123,13 +163,13 @@ def folder_pieces(folder: Path) -> list[Piece]:
     from .align import read_tab
 
     folder = folder.expanduser()
-    skip = _benchmark_song_stems()
+    skip = _benchmark_song_keys()
     out = []
     files = [f for f in sorted(folder.rglob("*")) if f.suffix.lower() in GP_SUFFIXES + (".csv", ".jams")]
     for i, f in enumerate(files):
         suffix = f.suffix.lower()
         group = f"{folder.name}:{i % 5}"  # five cross-validation folds per folder, whole files
-        if f.stem.lower() in skip:
+        if is_benchmark_song(f, skip):
             print(f"  skip {f.name}: it is a benchmark song", file=sys.stderr)
             continue
         parts: list[tuple[str, list[TabNote]]] = []
@@ -138,14 +178,20 @@ def folder_pieces(folder: Path) -> list[Piece]:
         elif suffix == ".csv":
             parts = [(f.stem, datasets.load_csv(f))]
         elif suffix in GP_SUFFIXES:
-            for t in range(32):
+            n_tracks, err = _track_count(f), None
+            for t in range(n_tracks):
                 try:
                     notes, _ = read_tab(f, t)
-                except IndexError:
-                    break
-                except Exception:  # not a 6-string guitar track, or unreadable
+                except ValueError as exc:  # not a 6-string guitar track
+                    err = err or exc
+                    continue
+                except Exception as exc:  # a reader bug: say so, don't drop the file silently
+                    err = exc
+                    print(f"  {f.name} track {t}: {type(exc).__name__}: {exc}", file=sys.stderr)
                     continue
                 parts.append((f"{f.stem}#{t}", notes))
+            if not parts:
+                print(f"  {f.name}: no usable 6-string guitar track ({n_tracks} tracks; {err})", file=sys.stderr)
         for name, notes in parts:
             p = piece_from_notes(name, group, {datasets.texture(notes)}, notes)
             if p:

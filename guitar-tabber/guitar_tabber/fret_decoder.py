@@ -118,6 +118,8 @@ class FretModel:
         if not counts:
             return 0.0
         valid = [s for s, o in enumerate(OPEN_STRING_MIDI) if 0 <= midi - o <= MAX_FRET]
+        if string not in valid:  # past the last fret: no counts can speak for it
+            return 0.0
         total = sum(counts[s] for s in valid) + PRIOR_ALPHA * len(valid)
         return -math.log((counts[string] + PRIOR_ALPHA) / total)
 

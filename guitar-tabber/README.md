@@ -106,6 +106,27 @@ On Yaron's Mac mini the datasets are already in `~/guitar-tabber-data` (about 13
 unpacked). `download` skips anything already there, so rerunning it is safe and does
 not fetch the data again. The zip files in `*/_archives/` can be deleted after unpacking.
 
+### String and fret choice (fret decoder)
+
+`guitar_tabber/fret_decoder.py` picks a string and fret for every note with a
+Viterbi search over fingerings and hand positions. Its costs are weighted
+features. The weights, plus a table of which string players use for each pitch,
+live in `guitar_tabber/data/fret_model.json`. That table was learned from 44
+top-rated Guitar Pro song tabs. If the file is missing, the decoder falls back to
+the hand-tuned costs. Retrain it or compare variants with:
+
+```bash
+python -m benchmark train-fretter --no-guitarset --tabs ~/guitar-tabber-data/train-tabs \
+    --epochs 0 --fix prior=0.5 --fix open_up=1.2 --out /tmp/m.json   # tabs = Guitar Pro/JAMS/CSV
+python -m benchmark run --dataset songs --engine oracle-fretting --fretter model:/tmp/m.json
+python -m benchmark run --dataset songs --engine oracle-fretting --fretter model:default  # hand-tuned
+```
+
+`train-fretter` without `--no-guitarset` also learns from GuitarSet (players
+00-04). Without `--epochs 0` it tunes every weight with a structured perceptron.
+Neither helped on real songs (issue #92). Never put the benchmark songs' tabs in
+a training folder. Files whose names match a benchmark song are skipped.
+
 Synthetic tunes need FluidSynth and a General MIDI soundfont
 (`brew install fluid-synth` on macOS, then `export GUITAR_TABBER_SOUNDFONT=/path/to/FluidR3_GM.sf2`).
 

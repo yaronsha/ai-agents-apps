@@ -126,17 +126,57 @@ def test_train_fretter_on_a_tab_folder_only(tmp_path, monkeypatch):
     monkeypatch.setenv("GUITAR_TABBER_DATA", str(tmp_path / "data"))
     songs = tmp_path / "data" / "songs" / "tabs"
     songs.mkdir(parents=True)
-    (songs / "held-out.gp5").write_bytes(b"")
+    (songs / "kansas-dust-in-the-wind.gp5").write_bytes(b"")
     tabs = tmp_path / "tabs"
     tabs.mkdir()
     line = ["e0", "B1", "G0", "B1", "e3", "B1", "G0", "B1"]
     rows = ["onset,offset,string,fret"] + [
         f"{i * 0.3},{i * 0.3 + 0.25},{STRINGS.index(p[0])},{p[1:]}" for i, p in enumerate(line)]
-    for name in ("a", "b", "held-out"):
+    for name in ("a", "b", "Kansas - Dust In The Wind (ver 2)"):
         (tabs / f"{name}.csv").write_text("\n".join(rows) + "\n")
     out = tmp_path / "m.json"
     assert main(["train-fretter", "--no-guitarset", "--tabs", str(tabs), "--epochs", "1", "--out", str(out),
                  "--report", str(tmp_path / "r.json")]) == 0
     cv = json.loads((tmp_path / "r.json").read_text())["cv"]
-    assert set(cv) == {"tabs:0", "tabs:1"}  # held-out.csv (a benchmark song) was skipped
+    assert len(cv) == 2  # the Kansas download is a benchmark song: skipped
     assert sum(load_model(out).string_counts[64]) == 2 * line.count("e0")
+
+
+def test_frets_past_the_neck_do_not_break_training():
+    pytest.importorskip("scipy")
+    from benchmark.metrics import TabNote
+    from benchmark.train_fretter import piece_from_notes, train
+
+    notes = _tab_notes(["e5", "e8", "B5"]) + [TabNote(1.0, 1.2, 64.0 + 30, 5, 30)]
+    p = piece_from_notes("t", "p", set(), notes)
+    assert len(p.frames) == 3  # the fret-30 note is dropped
+    assert FretModel(string_counts={94: [0, 0, 0, 0, 0, 5]}).neglogp(5, 30) == 0.0
+    train([p], epochs=1, log=lambda s: None)
+
+
+def test_benchmark_song_names_match_downloads():
+    from benchmark.train_fretter import _squash, is_benchmark_song
+
+    keys = {_squash("sweetchildomine"), _squash("blackbird")}
+    assert is_benchmark_song(Path("Guns N' Roses - Sweet Child O' Mine (ver 3).gp"), keys)
+    assert is_benchmark_song(Path("The Beatles - Blackbird.gpx"), keys)
+    assert not is_benchmark_song(Path("Led Zeppelin - Stairway To Heaven (ver 7).gp"), keys)
+
+
+def test_shipped_model_keeps_open_position_and_fingerpicking():
+    model = load_model()  # guitar_tabber/data/fret_model.json
+    assert model.weights["prior"] > 0 and model.string_counts
+    for line in (
+        ["e0", "e0", "e1", "e3", "e3", "e1", "e0", "B3", "B1", "B1", "B3"],
+        ["e7", "B0", "G0"] * 3 + ["e5", "B0", "G0", "e3", "B0", "G0"],  # Spanish Romance
+        ["e0", "B3", "B1", "G2", "G0", "e5", "e8", "B8", "B5", "G7", "G5", "e5"],
+    ):
+        assert names(decode_fingerings([[midi(p)] for p in line], model=model)) == line
+    c_major = [midi(p) for p in ("A3", "D2", "G0", "B1", "e0")]
+    assert names(decode_fingerings([c_major], model=model)) == ["A3+D2+G0+B1+e0"]
+
+
+def test_shipped_model_keeps_a_high_lick_off_open_strings():
+    lick = [[midi(p)] for p in ["D12", "D14", "G12", "B13", "B15"]]
+    out = decode_fingerings(lick, model=load_model())
+    assert all(p.fret >= 5 for f in out for p in f)
