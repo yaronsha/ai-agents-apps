@@ -41,16 +41,15 @@ ALIASES = {
 # ordinary (standard-style) shapes. Open tunings need a slide/chord context
 # that note costs alone can't tell apart, so they must be asked for by name.
 DETECT_CANDIDATES = ("standard", "eb", "d", "drop-d")
-# Cost per note a non-standard tuning must save over standard before it
-# wins, so a song in Eb or Ab played in standard tuning is not re-tuned just
-# because it has fewer open strings. Drop D only changes the low string, so
-# its savings are small and its threshold is too. The thresholds only gate
-# leaving standard: among the other tunings the cheapest wins outright, so a
-# low threshold can't make drop D beat a cheaper D standard.
-DETECT_PRIOR = {"standard": 0.0, "eb": 0.12, "d": 0.12, "drop-d": 0.03}
-UNPLAYABLE_COST = 4.0  # per note that has no position in a tuning...
-STRAY_SHARE = 0.02  # ...beyond this share of the notes: transcription strays
-# (bass bleed, a sub-octave ghost) must not re-tune a standard song
+UNPLAYABLE_COST = 4.0  # per note with no position, when comparing tunings
+# Fingering cost alone can't pick a tuning on real transcriptions: on the
+# benchmark it moved standard GuitarSet takes to drop D or Eb for savings of a
+# few hundredths per note. What does tell is the bass: the open low string is
+# the commonest low note of a song (E2 in standard, Eb2 in Eb, D2 in D and
+# drop D). So the commonest of the candidates' low-string notes picks the low
+# string, and the fingering cost only chooses among tunings sharing it (D
+# standard or drop D).
+MIN_BASS_NOTES = 4  # fewer than this: no evidence, stay in standard
 
 _NOTE_NAMES = ("C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B")
 _PC = {n.lower(): i for i, n in enumerate(_NOTE_NAMES)}
@@ -126,29 +125,32 @@ def detect_tuning(
     capo: int = 0,
 ) -> tuple[tuple[int, ...], dict[str, float]]:
     """
-    Pick the tuning under which the notes are easiest to play.
+    Pick the tuning from the notes.
 
-    Each candidate fingers the whole sequence (the same Viterbi as the tab);
-    cheapest non-standard one replaces standard if it saves more than its
-    DETECT_PRIOR per note. Notes a tuning can't reach (a low D in standard)
-    cost UNPLAYABLE_COST each, past a STRAY_SHARE allowance. Returns the
-    tuning and each candidate's per-note cost (without prior), for logging.
+    The commonest of the candidates' low-string notes (E2, Eb2, D2, plus any
+    capo) is taken as the open low string; with fewer than MIN_BASS_NOTES of it, or no candidate
+    whose low string it is, the answer is standard. Candidates sharing that
+    low string are told apart by fingering cost (the tab's Viterbi). Returns
+    the tuning and the per-note fingering cost of each candidate considered
+    (empty when only one was possible), for logging.
     """
+    from collections import Counter
+
     from .tab import fingering_cost
 
-    if not notes:
+    lows = {min(parse_tuning(c)) for c in candidates} | {min(STANDARD)}
+    bass = Counter(n.midi - capo for n in notes if n.midi - capo in lows)
+    if not bass:
         return STANDARD, {}
+    low, count = max(bass.items(), key=lambda kv: (kv[1], kv[0]))  # ties: the higher note
+    eligible = [c for c in candidates if min(parse_tuning(c)) == low]
+    if count < MIN_BASS_NOTES or not eligible or low == min(STANDARD):
+        return STANDARD, {}
+    if len(eligible) == 1:
+        return parse_tuning(eligible[0]), {}
     costs: dict[str, float] = {}
-    stray = STRAY_SHARE * len(notes)
-    for name in candidates:
-        tuning = parse_tuning(name)
-        cost, unplayable = fingering_cost(notes, tuning=with_capo(tuning, capo), max_fret=MAX_FRET - capo)
-        costs[name] = (cost + UNPLAYABLE_COST * max(0.0, unplayable - stray)) / len(notes)
-    others = [c for c in costs if parse_tuning(c) != STANDARD]
-    best = min(others, key=costs.__getitem__) if others else None
-    if best is None or (
-        any(parse_tuning(c) == STANDARD for c in costs)
-        and costs[best] + DETECT_PRIOR.get(best, 0.12) >= min(costs[c] for c in costs if c not in others)
-    ):
-        return STANDARD, costs
-    return parse_tuning(best), costs
+    for name in eligible:
+        cost, unplayable = fingering_cost(notes, tuning=with_capo(parse_tuning(name), capo),
+                                          max_fret=MAX_FRET - capo)
+        costs[name] = (cost + UNPLAYABLE_COST * unplayable) / len(notes)
+    return parse_tuning(min(costs, key=costs.__getitem__)), costs

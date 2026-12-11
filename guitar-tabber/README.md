@@ -63,9 +63,10 @@ python -m guitar_tabber song.mp3 --tuning auto
 ```
 
 With a capo, tab frets count from the capo, as printed tabs do. `--tuning auto`
-only switches away from standard when the notes need it (a low D or Eb) or are
-clearly easier to play that way, so a song in Eb played in standard tuning stays
-in standard; give the tuning when you know it.
+looks at the bass: if the commonest of E2, Eb2 and D2 is Eb2 it picks Eb, if it
+is D2 it picks D standard or drop D (whichever is easier to finger), otherwise
+standard. A song that never plays its open low string stays in standard, and a
+capo is never detected, so give the tuning and capo when you know them.
 
 Output example:
 

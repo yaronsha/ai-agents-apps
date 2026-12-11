@@ -33,6 +33,12 @@ def notes_of(song, tuning):
     return sorted(out, key=lambda n: n.time)
 
 
+def repeated(notes, times=4):
+    """A tune played ``times`` times in a row: a song's worth of bass notes for detect_tuning."""
+    span = max(n.time + n.duration for n in notes) + 1.0
+    return [n._replace(time=n.time + k * span) for k in range(times) for n in notes]
+
+
 def song(name):
     return next(s for s in SONGS if s.name == name)
 
@@ -117,8 +123,14 @@ def test_detect_never_retunes_a_standard_tune(tune):
 @pytest.mark.parametrize("name", ["standard", "eb", "d", "drop-d"])
 @pytest.mark.parametrize("tune", ["romanza_poly", "strummed_chords"])
 def test_detect_tuning_from_low_open_strings(tune, name):
-    tuning, costs = detect_tuning(notes_of(song(tune), TUNINGS[name]))
+    tuning, costs = detect_tuning(repeated(notes_of(song(tune), TUNINGS[name])))
     assert tuning == TUNINGS[name], costs
+
+
+def test_detect_needs_bass_evidence():
+    """Without low notes (or with only a couple), stay in standard: fingering ease alone isn't evidence."""
+    assert detect_tuning(notes_of(song("greensleeves"), TUNINGS["eb"]))[0] == STANDARD
+    assert detect_tuning(notes_of(song("romanza_poly"), TUNINGS["eb"]))[0] == STANDARD  # 3 low notes
 
 
 # ---------------------------------------------------------------- benchmark
@@ -155,9 +167,10 @@ def test_oracle_fretting_scores_tunes_in_other_tunings(name):
     m = track_metrics(score_track(ref, est, fretter.tuning_used))
     assert m_std["tab_f1"] < 0.2
     assert m["tab_f1"] > 0.8 and m["playable"] == pytest.approx(1.0)
-    est_auto = fretter(bare, *resolve_tuning("auto", track))
+    long = [TabNote(n.onset + k * 100, n.offset + k * 100, n.midi, n.string, n.fret) for k in range(4) for n in ref]
+    est_auto = fretter([TabNote(n.onset, n.offset, n.midi) for n in long], *resolve_tuning("auto", track))
     assert fretter.tuning_used == tuning
-    assert track_metrics(score_track(ref, est_auto, fretter.tuning_used))["tab_f1"] == m["tab_f1"]
+    assert track_metrics(score_track(long, est_auto, fretter.tuning_used))["tab_f1"] == pytest.approx(m["tab_f1"])
 
 
 def test_capo_frets_from_the_nut_in_the_benchmark():
@@ -182,16 +195,13 @@ def test_playability_checks_frets_against_the_tuning():
 
 def test_detect_ignores_a_few_stray_low_notes():
     """A couple of sub-E ghosts (bass bleed) must not re-tune a standard song."""
-    once = notes_of(song("romanza_poly"), STANDARD)
-    span = max(n.time + n.duration for n in once) + 1.0
-    notes = [n._replace(time=n.time + k * span) for k in range(4) for n in once]
-    strays = [Note(notes[i].time + 0.01, 0.2, 0.0, 38, 0.5) for i in (5, len(notes) // 2)]
-    assert len(strays) <= 0.02 * (len(notes) + len(strays))
+    notes = repeated(notes_of(song("romanza_poly"), STANDARD))
+    strays = [Note(notes[i].time + 0.01, 0.2, 0.0, m, 0.5) for i, m in ((5, 38), (40, 38), (70, 39))]
     tuning, costs = detect_tuning(sorted(notes + strays, key=lambda n: n.time))
     assert tuning == STANDARD, costs
 
 
 def test_detect_prefers_cheaper_d_standard_over_drop_d():
-    """Drop D's low threshold only gates leaving standard; it can't beat a cheaper D standard."""
-    tuning, costs = detect_tuning(notes_of(song("romanza_poly"), TUNINGS["d"]))
+    """Both have a low D string; the fingering cost decides between them."""
+    tuning, costs = detect_tuning(repeated(notes_of(song("romanza_poly"), TUNINGS["d"])))
     assert costs["d"] < costs["drop-d"] and tuning == TUNINGS["d"]
