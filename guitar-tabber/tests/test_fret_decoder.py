@@ -1,0 +1,99 @@
+"""Learned fret decoder (issue #92): no audio, no datasets needed."""
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from guitar_tabber.fret_decoder import FretModel, decode_fingerings, load_model  # noqa: E402
+from guitar_tabber.fretboard import OPEN_STRING_MIDI, map_sequence_to_frets  # noqa: E402
+
+STRINGS = "EADGBe"
+
+
+def midi(pos: str) -> int:
+    return OPEN_STRING_MIDI[STRINGS.index(pos[0])] + int(pos[1:])
+
+
+def names(fingerings):
+    return ["+".join(f"{STRINGS[p.string_index]}{p.fret}" for p in f) for f in fingerings]
+
+
+CASES = [
+    ["E5", "E8", "A5", "A7", "D5", "D7", "G5", "G7", "B5", "B8", "e5", "e8"],
+    ["e0", "e0", "e1", "e3", "e3", "e1", "e0", "B3", "B1", "B1", "B3"],
+    ["e7", "B0", "G0"] * 3 + ["e5", "B0", "G0", "e3", "B0", "G0"],
+    ["D12", "D14", "G12", "B13", "B15"],
+]
+
+
+@pytest.mark.parametrize("line", CASES)
+def test_default_weights_match_the_handtuned_mapper(line):
+    frames = [[midi(p)] for p in line]
+    assert names(decode_fingerings(frames, model=FretModel())) == names(map_sequence_to_frets(frames))
+
+
+def test_model_round_trips_through_json(tmp_path):
+    m = FretModel(string_counts={64: [0, 0, 1, 2, 3, 4]})
+    m.weights["prior"] = 0.7
+    m.save(tmp_path / "m.json")
+    back = load_model(tmp_path / "m.json")
+    assert back.weights["prior"] == pytest.approx(0.7)
+    assert back.string_counts == {64: [0.0, 0.0, 1.0, 2.0, 3.0, 4.0]}
+
+
+def test_missing_model_file_falls_back_to_handtuned(tmp_path):
+    assert load_model(tmp_path / "nope.json").weights == FretModel().weights
+
+
+def _tab_notes(line, step=0.25):
+    from benchmark.metrics import TabNote
+
+    out = []
+    for i, p in enumerate(line):
+        s, f = STRINGS.index(p[0]), int(p[1:])
+        out.append(TabNote(i * step, i * step + step * 0.9, float(OPEN_STRING_MIDI[s] + f), s, f))
+    return out
+
+
+def test_perceptron_learns_a_players_habit():
+    pytest.importorskip("scipy")
+    from benchmark.train_fretter import evaluate, piece_from_notes, train
+
+    # This "player" plays a melody high on the neck (7th position) that the
+    # hand-tuned costs put in open position.
+    habit = ["D9", "G7", "G9", "B8", "B10", "e7", "B10", "B8", "G9", "G7", "D9", "D7"]
+    pieces = [piece_from_notes(f"t{i}", "p", {"single"}, _tab_notes(habit)) for i in range(6)]
+    before = evaluate(pieces, FretModel())["all"]
+    model = train(pieces, epochs=4, log=lambda s: None)
+    after = evaluate(pieces, model)["all"]
+    assert before <= 0.5
+    assert after == 1.0
+
+
+def test_train_fretter_cli_on_fake_guitarset(tmp_path, monkeypatch):
+    pytest.importorskip("scipy")
+    from benchmark.cli import main
+
+    root = tmp_path / "guitarset" / "annotation"
+    root.mkdir(parents=True)
+    lines = {
+        "00_BN1-129-Eb_solo": ["e5", "e8", "B5", "B8", "G5", "G7", "D5", "D7"],
+        "01_Rock1-90-C#_comp": ["A3", "D2", "G0", "B1", "e0", "B1", "G0", "D2"],
+    }
+    for tid, line in lines.items():
+        anns = []
+        for s in range(6):
+            data = [{"time": i * 0.3, "duration": 0.25, "value": float(OPEN_STRING_MIDI[s] + int(p[1:])),
+                     "confidence": None} for i, p in enumerate(line) if STRINGS.index(p[0]) == s]
+            anns.append({"namespace": "note_midi", "annotation_metadata": {"data_source": str(s)}, "data": data})
+        (root / f"{tid}.jams").write_text(json.dumps({"annotations": anns}))
+    monkeypatch.setenv("GUITAR_TABBER_DATA", str(tmp_path))
+    out = tmp_path / "model.json"
+    assert main(["train-fretter", "--epochs", "2", "--out", str(out), "--report", str(tmp_path / "r.json")]) == 0
+    model = load_model(out)
+    assert model.string_counts and model.meta["epochs"] == 2
+    assert set(json.loads((tmp_path / "r.json").read_text())["cv"]) == {"00", "01"}

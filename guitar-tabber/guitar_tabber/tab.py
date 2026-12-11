@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from .fretboard import FretPosition, map_sequence_to_frets
+from .fret_decoder import FretModel, decode_fingerings
+from .fretboard import FretPosition
 
 if TYPE_CHECKING:  # pitch.py pulls in librosa; only the type is needed here
     from .pitch import DetectedNote
@@ -51,13 +52,14 @@ def _silences(
 
 
 def tab_fingerings(
-    notes: list[DetectedNote], chord_window: float = 0.05
+    notes: list[DetectedNote], chord_window: float = 0.05, model: FretModel | None = None
 ) -> tuple[list[dict[int, int]], list[FretPosition | None]]:
     """
     Choose fingerings for the whole sequence.
 
     Returns (frames, positions): the chord frames for format_ascii_tab
     (string_index → fret) and the position chosen for each note, in order.
+    model: the decoder's weights (default: fret_decoder.load_model()).
     """
     clusters = group_chords(notes, chord_window)
     midis = [[n.midi for n in c] for c in clusters]
@@ -65,8 +67,9 @@ def tab_fingerings(
     # hand busy, a ringing open string does not), and that depends on the
     # fingering. So pick fingerings assuming every note holds the hand, then
     # again with rests measured from the fretted notes of that first pick.
-    fingerings = map_sequence_to_frets(midis, silences=_silences(clusters, None))
-    fingerings = map_sequence_to_frets(midis, silences=_silences(clusters, fingerings))
+    # The decoder's weights are learned from real tabs (fret_decoder.py, issue #92).
+    fingerings = decode_fingerings(midis, _silences(clusters, None), model)
+    fingerings = decode_fingerings(midis, _silences(clusters, fingerings), model)
 
     frames = [{p.string_index: p.fret for p in f} for f in fingerings if f]
     positions: list[FretPosition | None] = []

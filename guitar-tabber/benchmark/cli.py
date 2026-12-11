@@ -1,4 +1,4 @@
-"""python -m benchmark {download,tracks,run,report}. See benchmark/METRICS.md."""
+"""python -m benchmark {download,tracks,run,report,songs,align-check,train-fretter}. See benchmark/METRICS.md."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from . import datasets  # noqa: E402
 from .engines import Fretter, Separator, make_engine, note_to_dict  # noqa: E402
 from .metrics import TabNote, score_track  # noqa: E402
 from .report import render_report  # noqa: E402
+from .train_fretter import add_parser as add_train_fretter  # noqa: E402
 
 DEFAULT_OUT = ROOT / "benchmark" / "results"
 
@@ -245,6 +246,8 @@ def build_parser() -> argparse.ArgumentParser:
     rep.add_argument("--by", action="append", help="extra tags to break out, e.g. bossa")
     rep.add_argument("--write", help="also write the markdown here")
     rep.set_defaults(func=cmd_report)
+
+    add_train_fretter(sub)
     return ap
 
 

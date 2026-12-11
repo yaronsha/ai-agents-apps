@@ -72,14 +72,14 @@ class Fretter:
         return self._fn(bare) if bare else []
 
 
-def _app_fret(notes: list[TabNote]) -> list[TabNote]:
+def _app_fret(notes: list[TabNote], model=None) -> list[TabNote]:
     from guitar_tabber.pitch import DetectedNote
     from guitar_tabber.tab import tab_fingerings
 
     notes = sorted(notes, key=lambda n: n.onset)
     det = [DetectedNote(n.onset, n.offset - n.onset, 440.0 * 2 ** ((n.midi - 69) / 12),
                         int(round(n.midi)), 1.0) for n in notes]
-    _, positions = tab_fingerings(det)
+    _, positions = tab_fingerings(det, model=model)
     return [TabNote(n.onset, n.offset, n.midi, p.string_index if p else None, p.fret if p else None)
             for n, p in zip(notes, positions)]
 
