@@ -32,6 +32,7 @@ from .fretboard import (
     HAND_SPAN,
     MAX_FRET,
     MAX_STRETCH,
+    OPEN_SHIFT_SCALE,
     OPEN_STRING_MIDI,
     REST_GAP,
     Fingering,
@@ -261,10 +262,11 @@ def transition_features(prev: Layer, cur: Layer, rest: bool) -> np.ndarray:
     out = np.zeros((len(TRANSITION), np_, nc))
     shifted = (prev.hands[:, None] != cur.hands[None, :]).astype(float)
     moved = np.abs(prev.hands[:, None] - cur.hands[None, :]).astype(float)
-    if rest:
-        out[2], out[3] = shifted, moved
+    op = prev.all_open[:, None].astype(float)
+    if rest:  # after open strings too, the hand-tuned scales multiply (fretboard.OPEN_SHIFT_SCALE)
+        scale = 1.0 - (1.0 - OPEN_SHIFT_SCALE) * op
+        out[2], out[3] = shifted * scale, moved * scale
     else:
-        op = prev.all_open[:, None].astype(float)
         out[0], out[1] = shifted * (1 - op), moved * (1 - op)
         out[4], out[5] = shifted * op, moved * op
     ds = np.abs(prev.mean_string[:, None] - cur.mean_string[None, :])

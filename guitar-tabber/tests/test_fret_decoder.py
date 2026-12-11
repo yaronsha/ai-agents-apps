@@ -117,3 +117,26 @@ def test_report_skips_files_that_are_not_run_results():
     from benchmark.report import render_report
 
     assert render_report([{"cv": {}}]) == ""
+
+
+def test_train_fretter_on_a_tab_folder_only(tmp_path, monkeypatch):
+    pytest.importorskip("scipy")
+    from benchmark.cli import main
+
+    monkeypatch.setenv("GUITAR_TABBER_DATA", str(tmp_path / "data"))
+    songs = tmp_path / "data" / "songs" / "tabs"
+    songs.mkdir(parents=True)
+    (songs / "held-out.gp5").write_bytes(b"")
+    tabs = tmp_path / "tabs"
+    tabs.mkdir()
+    line = ["e0", "B1", "G0", "B1", "e3", "B1", "G0", "B1"]
+    rows = ["onset,offset,string,fret"] + [
+        f"{i * 0.3},{i * 0.3 + 0.25},{STRINGS.index(p[0])},{p[1:]}" for i, p in enumerate(line)]
+    for name in ("a", "b", "held-out"):
+        (tabs / f"{name}.csv").write_text("\n".join(rows) + "\n")
+    out = tmp_path / "m.json"
+    assert main(["train-fretter", "--no-guitarset", "--tabs", str(tabs), "--epochs", "1", "--out", str(out),
+                 "--report", str(tmp_path / "r.json")]) == 0
+    cv = json.loads((tmp_path / "r.json").read_text())["cv"]
+    assert set(cv) == {"tabs:0", "tabs:1"}  # held-out.csv (a benchmark song) was skipped
+    assert sum(load_model(out).string_counts[64]) == 2 * line.count("e0")

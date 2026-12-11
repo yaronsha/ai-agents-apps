@@ -106,18 +106,50 @@ def guitarset_pieces(players=PLAYERS) -> list[Piece]:
     return out
 
 
+GP_SUFFIXES = (".gp3", ".gp4", ".gp5", ".gtp", ".gp", ".gpx")
+
+
+def _benchmark_song_stems() -> set[str]:
+    """Tabs of the benchmark's songs: never train on them (they are the unseen test)."""
+    tabs = datasets.data_dir() / "songs" / "tabs"
+    return {p.stem.lower() for p in tabs.glob("*")} if tabs.exists() else set()
+
+
 def folder_pieces(folder: Path) -> list[Piece]:
+    """
+    Every tab in a folder: JAMS, CSV with string/fret, or Guitar Pro (each
+    6-string guitar track is one piece; timing comes from the tab's tempo).
+    """
+    from .align import read_tab
+
+    folder = folder.expanduser()
+    skip = _benchmark_song_stems()
     out = []
-    for f in sorted(folder.expanduser().glob("*")):
-        if f.suffix == ".jams":
-            notes = datasets.load_jams(f)
-        elif f.suffix == ".csv":
-            notes = datasets.load_csv(f)
-        else:
+    files = [f for f in sorted(folder.rglob("*")) if f.suffix.lower() in GP_SUFFIXES + (".csv", ".jams")]
+    for i, f in enumerate(files):
+        suffix = f.suffix.lower()
+        group = f"{folder.name}:{i % 5}"  # five cross-validation folds per folder, whole files
+        if f.stem.lower() in skip:
+            print(f"  skip {f.name}: it is a benchmark song", file=sys.stderr)
             continue
-        p = piece_from_notes(f.stem, folder.name, {datasets.texture(notes)}, notes)
-        if p:
-            out.append(p)
+        parts: list[tuple[str, list[TabNote]]] = []
+        if suffix == ".jams":
+            parts = [(f.stem, datasets.load_jams(f))]
+        elif suffix == ".csv":
+            parts = [(f.stem, datasets.load_csv(f))]
+        elif suffix in GP_SUFFIXES:
+            for t in range(32):
+                try:
+                    notes, _ = read_tab(f, t)
+                except IndexError:
+                    break
+                except Exception:  # not a 6-string guitar track, or unreadable
+                    continue
+                parts.append((f"{f.stem}#{t}", notes))
+        for name, notes in parts:
+            p = piece_from_notes(name, group, {datasets.texture(notes)}, notes)
+            if p:
+                out.append(p)
     return out
 
 
@@ -228,9 +260,11 @@ def _parse_fixed(items) -> dict[str, float]:
 
 def cmd_train_fretter(args) -> int:
     fixed = _parse_fixed(args.fix)
-    pieces = guitarset_pieces()
+    pieces = [] if args.no_guitarset else guitarset_pieces()
     for d in args.tabs or []:
         pieces += folder_pieces(Path(d))
+    if not pieces:
+        raise SystemExit("no training tabs")
     groups = sorted({p.group for p in pieces})
     print(f"{len(pieces)} tabs, {sum(len(p.frames) for p in pieces)} frames, groups {groups}", file=sys.stderr)
     report = {"cv": {}}
@@ -261,7 +295,8 @@ def cmd_train_fretter(args) -> int:
         print("training on all groups", file=sys.stderr)
         m = train(pieces, epochs=args.epochs, lr=args.lr, fixed=fixed, l2=args.l2,
                   log=lambda s: print(s, file=sys.stderr))
-        m.meta = {"trained_on": [f"guitarset players {','.join(PLAYERS)}"] + list(args.tabs or []),
+        gs = [] if args.no_guitarset else [f"guitarset players {','.join(PLAYERS)}"]
+        m.meta = {"trained_on": gs + list(args.tabs or []),
                   "epochs": args.epochs, "lr": args.lr, "window": WINDOW, "fixed": fixed, "l2": args.l2,
                   "cv_mean_accuracy": report.get("cv_mean")}
         m.save(args.out)
@@ -274,7 +309,9 @@ def cmd_train_fretter(args) -> int:
 def add_parser(sub) -> None:
     p = sub.add_parser("train-fretter", help="learn the fret decoder from GuitarSet tabs (issue #92)")
     p.add_argument("--out", default=str(DEFAULT_MODEL_PATH), help="model JSON, or 'none'")
-    p.add_argument("--tabs", action="append", help="extra folder of JAMS/CSV tabs with strings")
+    p.add_argument("--tabs", action="append", help="extra folder of tabs (Guitar Pro, JAMS, CSV with string/fret); "
+                   "one cross-validation group per folder; benchmark songs are skipped")
+    p.add_argument("--no-guitarset", action="store_true", help="train on --tabs only")
     p.add_argument("--epochs", type=int, default=8)
     p.add_argument("--lr", type=float, default=0.05)
     p.add_argument("--fix", action="append", help="hold a weight, e.g. prior=0 (repeatable); with --epochs 0 "
