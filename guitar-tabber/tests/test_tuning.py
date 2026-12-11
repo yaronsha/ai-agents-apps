@@ -182,8 +182,10 @@ def test_playability_checks_frets_against_the_tuning():
 
 def test_detect_ignores_a_few_stray_low_notes():
     """A couple of sub-E ghosts (bass bleed) must not re-tune a standard song."""
-    notes = notes_of(song("romanza_poly"), STANDARD)
-    strays = [Note(notes[i].time + 0.01, 0.2, 0.0, 38, 0.5) for i in (5, 40)]
+    once = notes_of(song("romanza_poly"), STANDARD)
+    span = max(n.time + n.duration for n in once) + 1.0
+    notes = [n._replace(time=n.time + k * span) for k in range(4) for n in once]
+    strays = [Note(notes[i].time + 0.01, 0.2, 0.0, 38, 0.5) for i in (5, len(notes) // 2)]
     assert len(strays) <= 0.02 * (len(notes) + len(strays))
     tuning, costs = detect_tuning(sorted(notes + strays, key=lambda n: n.time))
     assert tuning == STANDARD, costs
