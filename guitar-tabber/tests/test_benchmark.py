@@ -169,7 +169,7 @@ def test_guitar_pro_reader_unrolls_repeats(tmp_path):
     notes, tags = read_tab(path)
     assert [(n.onset, n.string, n.fret, n.midi) for n in notes] == [
         (0.0, 5, 0, 64), (1.0, 4, 1, 60), (2.0, 5, 0, 64), (3.0, 4, 1, 60), (4.0, 0, 3, 43)]
-    assert tags == set()
+    assert tags == {"tuning:standard"}
 
 
 def test_song_tab_found_under_any_guitar_pro_extension(tmp_path):
@@ -361,7 +361,7 @@ def test_gpif_reader_timing_ties_capo_repeats(tmp_path, kind):
         path = tmp_path / "song.gpx"
         path.write_bytes(_bcfz_literal(_bcfs("score.gpif", GPIF.encode())))
     notes, tags = read_tab(path, track=1)  # piano's two staves shift the guitar's bar slot
-    assert tags == {"nonstandard-tuning", "capo"}
+    assert tags == {"nonstandard-tuning", "capo", "capo:2", "tuning:drop-d"}
     # bar 1 (120 bpm, 2/4 = 1 s): dotted eighth tied to a 16th on the low D string, then a rest
     # bar 2 (60 bpm): triplet quarter on high e (muted note dropped); repeat -> both bars again
     onsets = [round(n.onset, 3) for n in notes]

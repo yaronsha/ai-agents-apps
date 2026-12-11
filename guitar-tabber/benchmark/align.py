@@ -26,6 +26,18 @@ STANDARD = (40, 45, 50, 55, 59, 64)
 
 # ---------------------------------------------------------------- reading tabs
 
+def tuning_tags(tuning, capo: int) -> set[str]:
+    """Tags that carry a tab's tuning and capo to the Track (see datasets.Track)."""
+    from guitar_tabber.tuning import tuning_name
+
+    tags = {f"tuning:{tuning_name(tuning) or ','.join(str(m) for m in tuning)}"}
+    if tuple(tuning) != STANDARD:
+        tags.add("nonstandard-tuning")
+    if capo:
+        tags |= {"capo", f"capo:{capo}"}
+    return tags
+
+
 def _playback_order(headers) -> list[int]:
     """Measure indices in playing order: simple repeats and alternative endings unrolled."""
     order: list[int] = []
@@ -66,11 +78,7 @@ def read_guitar_pro(path: Path, track: int = 0, measures: tuple[int, int] | None
         raise ValueError(f"track {track} ({tr.name!r}) is not a 6-string guitar")
     tuning = [s.value for s in sorted(tr.strings, key=lambda s: s.number, reverse=True)]  # low -> high
     capo = int(tr.offset or 0)
-    tags = set()
-    if tuple(tuning) != STANDARD:
-        tags.add("nonstandard-tuning")
-    if capo:
-        tags.add("capo")
+    tags = tuning_tags(tuning, capo)
 
     headers = song.measureHeaders
     # Tempo changes can sit on any track (usually track 1) and in bars that
@@ -253,11 +261,7 @@ def read_gpif(path: Path, track: int = 0, measures: tuple[int, int] | None = Non
     if len(tuning) != 6 or not any(tuning):
         raise ValueError(f"track {track} ({name!r}) is not a 6-string guitar")
     capo = int(tr.findtext(".//Property[@name='CapoFret']/Fret") or 0)
-    tags = set()
-    if tuple(tuning) != STANDARD:
-        tags.add("nonstandard-tuning")
-    if capo:
-        tags.add("capo")
+    tags = tuning_tags(tuning, capo)
 
     tempos: dict[int, float] = {}  # master bar -> quarter notes per minute
     for a in root.findall("MasterTrack/Automations/Automation"):

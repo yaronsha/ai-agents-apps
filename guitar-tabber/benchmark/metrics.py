@@ -132,12 +132,12 @@ class TrackScore:
         return asdict(self)
 
 
-def playability(est: list[TabNote]) -> tuple[int, int]:
+def playability(est: list[TabNote], tuning=OPEN_STRING_MIDI) -> tuple[int, int]:
     """
     (playable, total) over groups of estimated tab notes that start within
     CHORD_WINDOW. A group is playable when every (string, fret) really gives
     the note's pitch, no string is used twice, and the fretted notes span at
-    most MAX_SPAN frets.
+    most MAX_SPAN frets. ``tuning`` = open strings (frets count from the nut).
     """
     notes = sorted((n for n in est if n.has_tab), key=lambda n: n.onset)
     groups: list[list[TabNote]] = []
@@ -152,7 +152,7 @@ def playability(est: list[TabNote]) -> tuple[int, int]:
         frets = [n.fret for n in g if n.fret > 0]
         valid = all(
             0 <= n.string < 6 and 0 <= n.fret <= 24
-            and abs(OPEN_STRING_MIDI[n.string] + n.fret - n.midi) < PITCH_TOL + 1e-9
+            and abs(tuning[n.string] + n.fret - n.midi) < PITCH_TOL + 1e-9
             for n in g
         )
         if valid and len(set(strings)) == len(strings) and (not frets or max(frets) - min(frets) <= MAX_SPAN):
@@ -160,7 +160,7 @@ def playability(est: list[TabNote]) -> tuple[int, int]:
     return ok, len(groups)
 
 
-def score_track(ref: list[TabNote], est: list[TabNote]) -> TrackScore:
+def score_track(ref: list[TabNote], est: list[TabNote], tuning=OPEN_STRING_MIDI) -> TrackScore:
     ref_tab = [n for n in ref if n.has_tab]
     # An estimated note without string/fret is a tab miss, so it stays in the count
     est_tab = [n for n in est if n.has_tab] if ref_tab else []
@@ -181,7 +181,7 @@ def score_track(ref: list[TabNote], est: list[TabNote]) -> TrackScore:
         tab_note_hits=_match(ref_tab, est_tab, _pitch_ok),
         frame_pitch=_frame_counts(ref, est, key=lambda n: int(round(n.midi))),
         frame_tab=tab_frames,
-        playable=playability(est),
+        playable=playability(est, tuning),
     )
 
 

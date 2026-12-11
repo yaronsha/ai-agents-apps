@@ -40,6 +40,47 @@ class Track:
     audio: Path
     ref: list[TabNote] | None  # None = no answer key (listen-and-compare only)
     tags: set[str] = field(default_factory=set)
+    # Open strings without capo, low first. Reference frets count from the nut,
+    # so with a capo they include it. Taken from "tuning:"/"capo:" tags (a tab's
+    # own), else read off the reference notes, else standard.
+    tuning: tuple[int, ...] | None = None
+    capo: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.tuning is None:
+            spec = next((t.split(":", 1)[1] for t in self.tags if t.startswith("tuning:")), None)
+            if spec is not None:
+                from guitar_tabber.tuning import parse_tuning
+
+                self.tuning = parse_tuning(spec)
+            else:
+                self.tuning = infer_tuning(self.ref or [])
+        if self.capo is None:
+            self.capo = next((int(t.split(":", 1)[1]) for t in self.tags if t.startswith("capo:")), 0)
+
+
+def infer_tuning(ref: list[TabNote]) -> tuple[int, ...]:
+    """
+    Open strings implied by reference notes that carry string and fret
+    (midi - fret, the most common value per string). A string the reference
+    never plays is shifted like its nearest played string (D standard stays
+    D standard, drop D keeps its upper strings).
+    """
+    from collections import Counter
+
+    seen: dict[int, Counter] = {}
+    for n in ref:
+        if n.has_tab and 0 <= n.string < 6:
+            seen.setdefault(n.string, Counter())[int(round(n.midi)) - n.fret] += 1
+    if not seen:
+        return OPEN_STRING_MIDI
+    offsets = {s: c.most_common(1)[0][0] - OPEN_STRING_MIDI[s] for s, c in seen.items()}
+    def shift(s: int) -> int:
+        if s in offsets:
+            return offsets[s]
+        return offsets[min(offsets, key=lambda o: (abs(o - s), -o))]
+
+    return tuple(OPEN_STRING_MIDI[s] + shift(s) for s in range(6))
 
 
 # ---------------------------------------------------------------- downloading

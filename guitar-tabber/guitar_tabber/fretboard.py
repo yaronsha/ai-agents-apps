@@ -1,4 +1,9 @@
-"""Map MIDI pitches to standard-tuning guitar fretboard positions."""
+"""Map MIDI pitches to guitar fretboard positions (standard tuning unless told otherwise).
+
+Every function takes an optional ``tuning``: the six open-string MIDI numbers,
+low string first. A capo is a tuning too: raise every string by the capo fret
+(see guitar_tabber.tuning.with_capo); frets then count from the capo.
+"""
 
 from __future__ import annotations
 
@@ -11,6 +16,8 @@ from typing import Iterable, Sequence
 OPEN_STRING_MIDI = (40, 45, 50, 55, 59, 64)
 STRING_NAMES = ("E", "A", "D", "G", "B", "e")  # low → high (tab is usually high→low)
 MAX_FRET = 24
+
+Tuning = Sequence[int]
 
 
 @dataclass(frozen=True)
@@ -37,10 +44,12 @@ def midi_from_hz(hz: float) -> int | None:
     return midi
 
 
-def positions_for_midi(midi: int, max_fret: int = MAX_FRET) -> list[FretPosition]:
+def positions_for_midi(
+    midi: int, max_fret: int = MAX_FRET, tuning: Tuning = OPEN_STRING_MIDI
+) -> list[FretPosition]:
     """All fretted positions that produce this MIDI pitch within max_fret."""
     positions: list[FretPosition] = []
-    for i, open_midi in enumerate(OPEN_STRING_MIDI):
+    for i, open_midi in enumerate(tuning):
         fret = midi - open_midi
         if 0 <= fret <= max_fret:
             positions.append(FretPosition(string_index=i, fret=fret, midi=midi))
@@ -57,13 +66,15 @@ def prefer_lower_fret(positions: Iterable[FretPosition]) -> FretPosition | None:
     return pos_list[0]
 
 
-def map_midi_to_fret(midi: int, max_fret: int = MAX_FRET) -> FretPosition | None:
-    """Best single fretboard position for a MIDI pitch under standard tuning."""
-    return prefer_lower_fret(positions_for_midi(midi, max_fret=max_fret))
+def map_midi_to_fret(
+    midi: int, max_fret: int = MAX_FRET, tuning: Tuning = OPEN_STRING_MIDI
+) -> FretPosition | None:
+    """Best single fretboard position for a MIDI pitch."""
+    return prefer_lower_fret(positions_for_midi(midi, max_fret=max_fret, tuning=tuning))
 
 
 def map_midis_to_chord(
-    midis: Iterable[int], max_fret: int = MAX_FRET
+    midis: Iterable[int], max_fret: int = MAX_FRET, tuning: Tuning = OPEN_STRING_MIDI
 ) -> dict[int, int]:
     """
     Map simultaneous MIDI pitches to a chord fingering.
@@ -79,13 +90,13 @@ def map_midis_to_chord(
     for midi in reversed(unique):
         candidates = [
             p
-            for p in positions_for_midi(midi, max_fret=max_fret)
+            for p in positions_for_midi(midi, max_fret=max_fret, tuning=tuning)
             if p.string_index not in used_strings
         ]
         best = prefer_lower_fret(candidates)
         if best is None:
             # Fall back: allow overwrite of a used string if needed
-            best = prefer_lower_fret(positions_for_midi(midi, max_fret=max_fret))
+            best = prefer_lower_fret(positions_for_midi(midi, max_fret=max_fret, tuning=tuning))
         if best is not None:
             assignment[best.string_index] = best.fret
             used_strings.add(best.string_index)
@@ -120,9 +131,11 @@ MAX_CHORD_CANDIDATES = 24
 Fingering = tuple[FretPosition, ...]
 
 
-def _chord_fingerings(midis: Sequence[int], max_fret: int) -> list[Fingering]:
+def _chord_fingerings(
+    midis: Sequence[int], max_fret: int, tuning: Tuning = OPEN_STRING_MIDI
+) -> list[Fingering]:
     """Playable fingerings of simultaneous pitches, one string per pitch."""
-    options = [positions_for_midi(m, max_fret=max_fret) for m in midis]
+    options = [positions_for_midi(m, max_fret=max_fret, tuning=tuning) for m in midis]
     out = []
     for combo in product(*options):
         strings = {p.string_index for p in combo}
@@ -136,24 +149,26 @@ def _chord_fingerings(midis: Sequence[int], max_fret: int) -> list[Fingering]:
     return out[:MAX_CHORD_CANDIDATES]
 
 
-def _frame_candidates(midis: Sequence[int], max_fret: int) -> list[Fingering]:
+def _frame_candidates(
+    midis: Sequence[int], max_fret: int, tuning: Tuning = OPEN_STRING_MIDI
+) -> list[Fingering]:
     # Pitches with no fret position (e.g. stray bass bleed) can't be tabbed;
     # drop them so they don't make the rest of the chord unplayable.
-    unique = sorted(m for m in set(midis) if positions_for_midi(m, max_fret=max_fret))
+    unique = sorted(m for m in set(midis) if positions_for_midi(m, max_fret=max_fret, tuning=tuning))
     if not unique:
         return []
     if len(unique) == 1:
-        return [(p,) for p in positions_for_midi(unique[0], max_fret=max_fret)]
-    if len(unique) <= len(OPEN_STRING_MIDI):
-        cands = _chord_fingerings(unique, max_fret)
+        return [(p,) for p in positions_for_midi(unique[0], max_fret=max_fret, tuning=tuning)]
+    if len(unique) <= len(tuning):
+        cands = _chord_fingerings(unique, max_fret, tuning)
         if cands:
             return cands
     # Unplayable as one shape (too many notes or too wide): keep the greedy chord
-    greedy = map_midis_to_chord(unique, max_fret=max_fret)
+    greedy = map_midis_to_chord(unique, max_fret=max_fret, tuning=tuning)
     if not greedy:
         return []
     return [
-        tuple(FretPosition(s, f, OPEN_STRING_MIDI[s] + f) for s, f in sorted(greedy.items()))
+        tuple(FretPosition(s, f, tuning[s] + f) for s, f in sorted(greedy.items()))
     ]
 
 
@@ -200,6 +215,7 @@ def map_sequence_to_frets(
     frames: Sequence[Sequence[int]],
     silences: Sequence[float] | None = None,
     max_fret: int = MAX_FRET,
+    tuning: Tuning = OPEN_STRING_MIDI,
 ) -> list[Fingering]:
     """
     Choose fingerings for a sequence of frames (each a list of simultaneous
@@ -212,6 +228,16 @@ def map_sequence_to_frets(
 
     Returns one tuple of FretPositions per frame, empty for unplayable frames.
     """
+    return map_sequence_with_cost(frames, silences, max_fret, tuning)[0]
+
+
+def map_sequence_with_cost(
+    frames: Sequence[Sequence[int]],
+    silences: Sequence[float] | None = None,
+    max_fret: int = MAX_FRET,
+    tuning: Tuning = OPEN_STRING_MIDI,
+) -> tuple[list[Fingering], float]:
+    """map_sequence_to_frets, plus the summed path cost of the chosen fingerings."""
     if silences is not None and len(silences) != len(frames):
         raise ValueError(f"got {len(silences)} silences for {len(frames)} frames")
 
@@ -225,11 +251,12 @@ def map_sequence_to_frets(
         free_hands = any_hand if not prev_hands or _is_rest(silences, k) else sorted(prev_hands)
         layers.append([
             (fingering, h, c)
-            for fingering in _frame_candidates(midis, max_fret)
+            for fingering in _frame_candidates(midis, max_fret, tuning)
             for h, c in _hand_options(fingering, max_fret, free_hands)
         ])
 
     result: list[Fingering] = [()] * len(frames)
+    total = 0.0
     start = 0
     while start < len(layers):
         # Run Viterbi over each stretch of playable frames
@@ -265,9 +292,10 @@ def map_sequence_to_frets(
             back.append(ptr)
 
         idx = min(range(len(cost)), key=cost.__getitem__)
+        total += cost[idx]
         for k in range(end - 1, start - 1, -1):
             result[k] = layers[k][idx][0]
             if k > start:
                 idx = back[k - start - 1][idx]
         start = end
-    return result
+    return result, total

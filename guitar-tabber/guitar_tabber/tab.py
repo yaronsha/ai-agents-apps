@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from .fretboard import FretPosition, map_sequence_to_frets
+from .fretboard import MAX_FRET, OPEN_STRING_MIDI, FretPosition, Tuning, map_sequence_with_cost
 
 if TYPE_CHECKING:  # pitch.py pulls in librosa; only the type is needed here
     from .pitch import DetectedNote
@@ -50,23 +50,37 @@ def _silences(
     return silences
 
 
-def tab_fingerings(
-    notes: list[DetectedNote], chord_window: float = 0.05
-) -> tuple[list[dict[int, int]], list[FretPosition | None]]:
-    """
-    Choose fingerings for the whole sequence.
-
-    Returns (frames, positions): the chord frames for format_ascii_tab
-    (string_index → fret) and the position chosen for each note, in order.
-    """
-    clusters = group_chords(notes, chord_window)
+def _fingerings(
+    clusters: list[list[DetectedNote]], tuning: Tuning, max_fret: int
+) -> tuple[list[tuple[FretPosition, ...]], float]:
     midis = [[n.midi for n in c] for c in clusters]
     # Rests depend on which notes are fretted (a held fretted note keeps the
     # hand busy, a ringing open string does not), and that depends on the
     # fingering. So pick fingerings assuming every note holds the hand, then
     # again with rests measured from the fretted notes of that first pick.
-    fingerings = map_sequence_to_frets(midis, silences=_silences(clusters, None))
-    fingerings = map_sequence_to_frets(midis, silences=_silences(clusters, fingerings))
+    fingerings, _ = map_sequence_with_cost(midis, _silences(clusters, None), max_fret, tuning)
+    return map_sequence_with_cost(midis, _silences(clusters, fingerings), max_fret, tuning)
+
+
+def tab_fingerings(
+    notes: list[DetectedNote],
+    chord_window: float = 0.05,
+    tuning: Tuning = OPEN_STRING_MIDI,
+    capo: int = 0,
+) -> tuple[list[dict[int, int]], list[FretPosition | None]]:
+    """
+    Choose fingerings for the whole sequence.
+
+    ``tuning`` is the open strings without the capo (low string first).
+    With a capo, frets count from the capo, as tabs write them, and nothing
+    is placed behind it.
+
+    Returns (frames, positions): the chord frames for format_ascii_tab
+    (string_index → fret) and the position chosen for each note, in order.
+    """
+    clusters = group_chords(notes, chord_window)
+    sounding = tuple(m + capo for m in tuning)
+    fingerings, _ = _fingerings(clusters, sounding, MAX_FRET - capo)
 
     frames = [{p.string_index: p.fret for p in f} for f in fingerings if f]
     positions: list[FretPosition | None] = []
@@ -76,10 +90,24 @@ def tab_fingerings(
     return frames, positions
 
 
+def fingering_cost(
+    notes: list[DetectedNote],
+    tuning: Tuning = OPEN_STRING_MIDI,
+    max_fret: int = MAX_FRET,
+    chord_window: float = 0.05,
+) -> tuple[float, int]:
+    """(path cost of the best fingering, notes with no position) under ``tuning``."""
+    clusters = group_chords(notes, chord_window)
+    fingerings, cost = _fingerings(clusters, tuning, max_fret)
+    placed = sum(1 for c, f in zip(clusters, fingerings) for n in c if any(p.midi == n.midi for p in f))
+    return cost, len(notes) - placed
+
+
 def format_ascii_tab(
     frames: list[dict[int, int]],
     columns_per_bar: int = 8,
     spacer: int = 2,
+    labels: dict[int, str] | None = None,
 ) -> str:
     """
     Render frames as ASCII tablature.
@@ -89,8 +117,9 @@ def format_ascii_tab(
         B|--1-----3--|
         ...
     """
+    labels = _padded(labels or TAB_LABELS)
     if not frames:
-        return _empty_tab_message()
+        return _empty_tab_message(labels)
 
     col_widths: list[int] = []
     for frame in frames:
@@ -127,23 +156,33 @@ def format_ascii_tab(
         if current:
             chunks.append(current)
         body = "|".join(chunks)
-        out_lines.append(f"{TAB_LABELS[s]}|{body}|")
+        out_lines.append(f"{labels[s]}|{body}|")
 
     return "\n".join(out_lines)
 
 
-def _empty_tab_message() -> str:
-    blank = "\n".join(f"{TAB_LABELS[s]}|----------|" for s in TAB_STRING_ORDER)
+def _padded(labels: dict[int, str]) -> dict[int, str]:
+    width = max(len(v) for v in labels.values())
+    return {s: v.ljust(width) for s, v in labels.items()}
+
+
+def _empty_tab_message(labels: dict[int, str]) -> str:
+    blank = "\n".join(f"{labels[s]}|----------|" for s in TAB_STRING_ORDER)
     return blank + "\n(no notes detected)"
 
 
-def format_note_log(notes: list[DetectedNote], positions: list[FretPosition | None]) -> str:
+def format_note_log(
+    notes: list[DetectedNote],
+    positions: list[FretPosition | None],
+    labels: dict[int, str] | None = None,
+) -> str:
     """Human-readable note list for debugging, with the positions from tab_fingerings."""
     if len(positions) != len(notes):
         raise ValueError(f"got {len(positions)} positions for {len(notes)} notes")
     rows = ["#  time    dur     Hz     MIDI  fretboard"]
     for i, (n, pos) in enumerate(zip(notes, positions)):
-        pos_str = f"{pos.string_name}{pos.fret}" if pos else "?"
+        name = labels[pos.string_index] if pos and labels else (pos.string_name if pos else "")
+        pos_str = f"{name}{pos.fret}" if pos else "?"
         rows.append(
             f"{i:02d} {n.time:6.2f}  {n.duration:5.2f}  {n.hz:7.1f}  {n.midi:4d}  {pos_str}"
         )

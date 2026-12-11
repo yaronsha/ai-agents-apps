@@ -12,6 +12,7 @@ from .pitch import DetectedNote, detect_notes, merge_nearby_same_pitch
 from .polyphonic import basic_pitch_available, detect_notes_polyphonic
 from .separation import separate_guitar_stem
 from .tab import format_ascii_tab, format_note_log, tab_fingerings
+from .tuning import DETECT_CANDIDATES, describe, detect_tuning, parse_tuning, string_labels
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +23,8 @@ ENGINES = ("basic-pitch", "pyin")
 class PipelineResult:
     tab: str
     note_log: str
+    tuning: tuple[int, ...]
+    capo: int
     note_count: int
     guitar_stem_path: Path | None
     extracted_wav_path: Path | None
@@ -38,12 +41,22 @@ def run_pipeline(
     analysis_sr: int = 22050,
     engine: str = "basic-pitch",
     work_dir: Path | None = None,
+    tuning: str = "standard",
+    capo: int = 0,
 ) -> PipelineResult:
     """
     Convert an MP3/MP4 (full mix or isolated guitar) into ASCII guitar tablature.
+
+    ``tuning`` is a name ("standard", "eb", "d", "drop-d", ...), six notes low
+    to high ("D2 A2 D3 G3 B3 E4"), or "auto" to pick the likeliest of
+    DETECT_CANDIDATES from the notes. ``capo`` is the capo fret; tab frets then
+    count from the capo.
     """
     if engine not in ENGINES:
         raise ValueError(f"Unknown engine {engine!r}; expected one of {ENGINES}")
+    auto = tuning.strip().lower() == "auto"
+    fixed = None if auto else parse_tuning(tuning)  # fail on a bad tuning before the slow steps
+    lowest = min(min(parse_tuning(c)) for c in DETECT_CANDIDATES) if auto else min(fixed)
     input_path = Path(input_path)
     own_tmpdir = None
     if work_dir is None:
@@ -77,12 +90,19 @@ def run_pipeline(
                 logger.info("Saved guitar stem to %s", dest)
 
         # 3. Note detection: polyphonic (chords, fingerpicking) or monophonic pyin
-        notes = detect_notes_for_engine(guitar_wav, engine, analysis_sr=analysis_sr)
+        notes = detect_notes_for_engine(
+            guitar_wav, engine, analysis_sr=analysis_sr, lowest_midi=lowest + capo
+        )
 
-        # 4. Map to frets and format tab
-        frames, positions = tab_fingerings(notes)
-        tab = format_ascii_tab(frames)
-        note_log = format_note_log(notes, positions)
+        # 4. Tuning, then map to frets and format tab
+        if auto:
+            fixed, costs = detect_tuning(notes, capo=capo)
+            logger.info("Tuning costs per note: %s", {k: round(v, 3) for k, v in costs.items()})
+            logger.info("Detected tuning: %s", describe(fixed))
+        frames, positions = tab_fingerings(notes, tuning=fixed, capo=capo)
+        labels = string_labels(fixed)
+        tab = f"Tuning: {describe(fixed, capo)}\n" + format_ascii_tab(frames, labels=labels)
+        note_log = format_note_log(notes, positions, labels=labels)
 
         if output_tab_path is None:
             output_tab_path = input_path.with_suffix(".tab.txt")
@@ -93,6 +113,8 @@ def run_pipeline(
         return PipelineResult(
             tab=tab,
             note_log=note_log,
+            tuning=tuple(fixed),
+            capo=capo,
             note_count=len(notes),
             guitar_stem_path=kept_stem,
             extracted_wav_path=extracted if keep_stems else None,
@@ -103,9 +125,18 @@ def run_pipeline(
 
 
 def detect_notes_for_engine(
-    wav_path: Path, engine: str = "basic-pitch", *, analysis_sr: int = 22050
+    wav_path: Path,
+    engine: str = "basic-pitch",
+    *,
+    analysis_sr: int = 22050,
+    lowest_midi: int | None = None,
 ) -> list[DetectedNote]:
-    """Run the chosen note detector on a WAV file, falling back to pyin if needed."""
+    """
+    Run the chosen note detector on a WAV file, falling back to pyin if needed.
+
+    lowest_midi is the lowest open string (with any capo); a tuning below
+    standard lowers basic-pitch's frequency floor so its low notes are heard.
+    """
     if engine not in ENGINES:
         raise ValueError(f"Unknown engine {engine!r}; expected one of {ENGINES}")
     if engine == "basic-pitch" and not basic_pitch_available():
@@ -115,6 +146,12 @@ def detect_notes_for_engine(
         )
         engine = "pyin"
     if engine == "basic-pitch":
+        if lowest_midi is not None and lowest_midi < 40:
+            return detect_notes_polyphonic(wav_path, fmin_hz=min(75.0, 0.97 * _hz(lowest_midi)))
         return detect_notes_polyphonic(wav_path)
     y, sr = load_audio(wav_path, sample_rate=analysis_sr)
     return merge_nearby_same_pitch(detect_notes(y, sr))
+
+
+def _hz(midi: float) -> float:
+    return 440.0 * 2 ** ((midi - 69) / 12)

@@ -1,0 +1,180 @@
+"""Tunings and capo in the fret mapper, the tab output and the benchmark (no audio needed)."""
+
+import sys
+from pathlib import Path
+from typing import NamedTuple
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tests"))
+
+from guitar_tabber.tab import format_ascii_tab, tab_fingerings  # noqa: E402
+from guitar_tabber.tuning import (  # noqa: E402
+    STANDARD, TUNINGS, describe, detect_tuning, parse_tuning, string_labels,
+)
+from reference_songs import SONGS  # noqa: E402
+
+
+class Note(NamedTuple):
+    """Stand-in for pitch.DetectedNote, which needs librosa to import."""
+
+    time: float
+    duration: float
+    hz: float
+    midi: int
+    confidence: float
+
+
+def notes_of(song, tuning):
+    """A reference tune's tab played on a guitar in ``tuning`` (same strings and frets)."""
+    out = [Note(n.time, n.duration, 0.0, tuning[n.string_index] + n.fret, 1.0) for n in song.notes]
+    return sorted(out, key=lambda n: n.time)
+
+
+def song(name):
+    return next(s for s in SONGS if s.name == name)
+
+
+# ---------------------------------------------------------------- parsing
+
+@pytest.mark.parametrize("spec, expected", [
+    ("standard", (40, 45, 50, 55, 59, 64)),
+    ("Eb", (39, 44, 49, 54, 58, 63)),
+    ("half step down", (39, 44, 49, 54, 58, 63)),
+    ("d", (38, 43, 48, 53, 57, 62)),
+    ("drop-d", (38, 45, 50, 55, 59, 64)),
+    ("D2 A2 D3 G3 B3 E4", (38, 45, 50, 55, 59, 64)),
+    ("Eb2 Ab2 Db3 Gb3 Bb3 Eb4", (39, 44, 49, 54, 58, 63)),
+    ("C#2,G#2,C#3,F#3,A#3,D#4", (37, 44, 49, 54, 58, 63)),
+    ("38,45,50,55,59,64", (38, 45, 50, 55, 59, 64)),
+])
+def test_parse_tuning(spec, expected):
+    assert parse_tuning(spec) == expected
+
+
+@pytest.mark.parametrize("spec", ["banana", "E2 A2 D3", "H2 A2 D3 G3 B3 E4", "1,2,3,4,5,6"])
+def test_parse_tuning_rejects_nonsense(spec):
+    with pytest.raises(ValueError):
+        parse_tuning(spec)
+
+
+def test_labels_and_description():
+    assert string_labels(STANDARD) == {0: "E", 1: "A", 2: "D", 3: "G", 4: "B", 5: "e"}
+    assert string_labels(TUNINGS["d"]) == {0: "D", 1: "G", 2: "C", 3: "F", 4: "A", 5: "d"}
+    assert string_labels(TUNINGS["drop-d"])[0] == "D"
+    assert describe(TUNINGS["eb"], 2) == "Eb Ab Db Gb Bb Eb (eb), capo 2"
+
+
+def test_ascii_tab_uses_tuning_labels_and_aligns_them():
+    tab = format_ascii_tab([{0: 0}], labels=string_labels(TUNINGS["eb"]))
+    lines = tab.splitlines()
+    assert lines[0].startswith("eb|") and lines[-1].startswith("Eb|")
+    assert len({line.index("|") for line in lines}) == 1
+
+
+# ---------------------------------------------------------------- fret mapping
+
+def test_low_d_only_exists_in_d_tunings():
+    low_d = [Note(0.0, 0.5, 0.0, 38, 1.0)]
+    assert tab_fingerings(low_d)[1] == [None]  # standard tuning: no string goes that low
+    for name in ("d", "drop-d"):
+        pos = tab_fingerings(low_d, tuning=TUNINGS[name])[1][0]
+        assert (pos.string_index, pos.fret) == (0, 0)
+
+
+@pytest.mark.parametrize("name", ["eb", "d", "drop-d"])
+def test_tune_in_other_tuning_gets_its_own_tab_back(name):
+    """The same shapes played in Eb or D come back with the same strings and frets."""
+    for tune in ("romanza_poly", "strummed_chords"):
+        s = song(tune)
+        std = [(p.string_index, p.fret) for p in tab_fingerings(notes_of(s, STANDARD))[1]]
+        got = [(p.string_index, p.fret) for p in tab_fingerings(notes_of(s, TUNINGS[name]), tuning=TUNINGS[name])[1]]
+        if name == "drop-d":  # only the low string differs; most of the tab is unchanged
+            assert sum(a == b for a, b in zip(std, got)) >= 0.8 * len(std)
+        else:
+            assert got == std, tune
+
+
+def test_capo_frets_count_from_the_capo():
+    # Capo 2 in standard: the open low string sounds F#2 (42) and is written 0
+    notes = [Note(0.0, 0.5, 0.0, 42, 1.0), Note(0.5, 0.5, 0.0, 47, 1.0)]
+    pos = tab_fingerings(notes, capo=2)[1]
+    assert [(p.string_index, p.fret) for p in pos] == [(0, 0), (1, 0)]
+    # Nothing behind the capo: a pitch below the capoed low string has no place
+    assert tab_fingerings([Note(0.0, 0.5, 0.0, 41, 1.0)], capo=2)[1] == [None]
+
+
+# ---------------------------------------------------------------- detection
+
+@pytest.mark.parametrize("tune", [s.name for s in SONGS])
+def test_detect_never_retunes_a_standard_tune(tune):
+    tuning, _ = detect_tuning(notes_of(song(tune), STANDARD))
+    assert tuning == STANDARD
+
+
+@pytest.mark.parametrize("name", ["standard", "eb", "d", "drop-d"])
+@pytest.mark.parametrize("tune", ["romanza_poly", "strummed_chords"])
+def test_detect_tuning_from_low_open_strings(tune, name):
+    tuning, costs = detect_tuning(notes_of(song(tune), TUNINGS[name]))
+    assert tuning == TUNINGS[name], costs
+
+
+# ---------------------------------------------------------------- benchmark
+
+def test_benchmark_track_tuning_from_tags_and_reference():
+    from benchmark.datasets import Track, infer_tuning
+    from benchmark.metrics import TabNote
+
+    ref_d = [TabNote(0, 1, 38, 0, 0), TabNote(1, 2, 45, 1, 2), TabNote(2, 3, 62, 5, 0)]
+    assert infer_tuning(ref_d) == TUNINGS["d"]  # unseen strings move with the rest
+    assert infer_tuning([TabNote(0, 1, 38, 0, 0), TabNote(1, 2, 45, 1, 0)]) == TUNINGS["drop-d"]
+    assert infer_tuning([TabNote(0, 1, 60)]) == STANDARD
+    t = Track("x", "songs", Path("x.wav"), ref_d, {"tuning:eb", "capo", "capo:3"})
+    assert (t.tuning, t.capo) == (TUNINGS["eb"], 3)
+    assert Track("y", "songs", Path("y.wav"), ref_d).tuning == TUNINGS["d"]
+
+
+@pytest.mark.parametrize("name", ["eb", "d"])
+def test_oracle_fretting_scores_tunes_in_other_tunings(name):
+    """Issue 93: perfect notes in D or Eb scored tab_f1 0, as the fretter assumed standard."""
+    from benchmark.datasets import Track
+    from benchmark.engines import Fretter, resolve_tuning
+    from benchmark.metrics import TabNote, score_track, track_metrics
+
+    tuning = TUNINGS[name]
+    s = song("romanza_poly")
+    ref = [TabNote(n.time, n.time + n.duration, float(tuning[n.string_index] + n.fret), n.string_index, n.fret)
+           for n in s.notes]
+    track = Track(s.name, "songs", Path("x.wav"), ref, {f"tuning:{name}"})
+    fretter = Fretter("app")
+    bare = [TabNote(n.onset, n.offset, n.midi) for n in ref]
+    m_std = track_metrics(score_track(ref, fretter(bare), STANDARD))
+    est = fretter(bare, *resolve_tuning("ref", track))
+    m = track_metrics(score_track(ref, est, fretter.tuning_used))
+    assert m_std["tab_f1"] < 0.2
+    assert m["tab_f1"] > 0.8 and m["playable"] == pytest.approx(1.0)
+    est_auto = fretter(bare, *resolve_tuning("auto", track))
+    assert fretter.tuning_used == tuning
+    assert track_metrics(score_track(ref, est_auto, fretter.tuning_used))["tab_f1"] == m["tab_f1"]
+
+
+def test_capo_frets_from_the_nut_in_the_benchmark():
+    """References count frets from the nut (capo included); the fretter's output must too."""
+    from benchmark.datasets import Track
+    from benchmark.engines import Fretter, resolve_tuning
+    from benchmark.metrics import TabNote
+
+    ref = [TabNote(0, 0.5, 42.0, 0, 2), TabNote(0.5, 1, 47.0, 1, 2)]
+    track = Track("c", "songs", Path("c.wav"), ref, {"tuning:standard", "capo", "capo:2"})
+    est = Fretter("app")([TabNote(n.onset, n.offset, n.midi) for n in ref], *resolve_tuning("ref", track))
+    assert [(n.string, n.fret) for n in est] == [(0, 2), (1, 2)]
+
+
+def test_playability_checks_frets_against_the_tuning():
+    from benchmark.metrics import TabNote, playability
+
+    est = [TabNote(0, 1, 38.0, 0, 0)]
+    assert playability(est) == (0, 1)
+    assert playability(est, TUNINGS["drop-d"]) == (1, 1)
