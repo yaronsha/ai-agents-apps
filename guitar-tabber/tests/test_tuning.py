@@ -222,3 +222,69 @@ def test_detect_low_string_from_bass_counts(counts, expected):
     bass = [Note(0.5 * k + 0.25, 0.2, 0.0, m, 1.0) for m, c in counts.items() for k in range(c)]
     tuning, costs = detect_tuning(sorted(upper + bass, key=lambda n: n.time))
     assert tuning in ((TUNINGS["d"], TUNINGS["drop-d"]) if expected == "d" else (TUNINGS[expected],)), costs
+
+
+def test_detect_eb_song_with_a_few_d2_strays_stays_eb():
+    """Review of PR 95: D2 strays must not beat the open Eb2 of an Eb song (E2 is rare there)."""
+    midis = [39] * 20 + [40] * 2 + [38] * 4 + [46, 51, 55, 58] * 10
+    notes = [Note(0.3 * k, 0.25, 0.0, m, 1.0) for k, m in enumerate(midis)]
+    tuning, costs = detect_tuning(notes)
+    assert tuning == TUNINGS["eb"], costs
+
+
+@pytest.mark.parametrize("name, expected", [
+    ("standard", "E A D G B e"),
+    ("drop-d", "D A d G B e"),
+    ("dadgad", "D2 A D3 G a d"),
+    ("open-g", "D2 G D3 g B d"),
+    ("open-d", "D2 A D3 Gb a d"),
+    ("drop-c#", "Db Ab db Gb Bb eb"),
+    ("eb", "Eb Ab Db Gb Bb eb"),
+])
+def test_string_labels_are_unique(name, expected):
+    labels = string_labels(TUNINGS[name])
+    assert " ".join(labels[i] for i in range(6)) == expected
+    assert len(set(labels.values())) == 6
+
+
+def test_merging_tracks_with_different_tunings_is_refused(tmp_path, monkeypatch):
+    from benchmark import align
+    from benchmark.metrics import TabNote
+
+    tags = {0: {"tuning:drop-d"}, 1: {"tuning:standard"}, 2: {"tuning:drop-d"}}
+    monkeypatch.setattr(align, "read_gpif", lambda path, t, m: ([TabNote(t, t + 1, 50.0, 2, 0)], tags[t]))
+    path = tmp_path / "x.gp"
+    with pytest.raises(ValueError, match="differ in tuning"):
+        align.read_tab(path, [0, 1])
+    notes, merged = align.read_tab(path, [0, 2])
+    assert "tuning:drop-d" in merged
+
+
+def test_custom_dataset_tuning_sidecar(tmp_path):
+    import numpy as np
+    import soundfile as sf
+
+    from benchmark.datasets import load
+
+    sf.write(tmp_path / "riff.wav", np.zeros(4410), 44100)
+    (tmp_path / "riff.csv").write_text("onset,offset,string,fret\n0.0,0.5,0,0\n0.5,1.0,1,2\n")
+    (tmp_path / "riff.tuning").write_text("d\ncapo 1\n")
+    (t,) = load(f"custom:{tmp_path}")
+    assert [n.midi for n in t.ref] == [38, 45]
+    assert (t.tuning, t.capo) == (TUNINGS["d"], 1)
+
+
+def test_pyin_floor_follows_a_tuning_below_d2(tmp_path, monkeypatch):
+    """Review of PR 95: pyin's 65 Hz floor and its D2 salience floor must move down for drop C / C."""
+    np = pytest.importorskip("numpy")
+    sf = pytest.importorskip("soundfile")
+    pytest.importorskip("librosa")
+    from guitar_tabber import pipeline
+
+    seen = []
+    monkeypatch.setattr(pipeline, "detect_notes", lambda y, sr, **kw: seen.append(kw) or [])
+    sf.write(tmp_path / "x.wav", np.zeros(2205), 22050)
+    pipeline.detect_notes_for_engine(tmp_path / "x.wav", "pyin", lowest_midi=40)
+    pipeline.detect_notes_for_engine(tmp_path / "x.wav", "pyin", lowest_midi=36)  # C2
+    assert seen[0] == {}
+    assert seen[1]["midi_floor"] == 36 and seen[1]["fmin_hz"] < 65.4 * 0.98

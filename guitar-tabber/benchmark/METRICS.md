@@ -44,7 +44,11 @@ but keeps `note_f1` and `playable`, so "valid alternative fingering" and
 **Tunings and capo.** Reference frets count from the nut (a capo's fret is
 included). Each track carries its tuning and capo: from its tab file (Guitar Pro
 tabs record both, as `tuning:` and `capo:` tags), else read off the reference
-notes (midi - fret per string), else standard. `run --tuning` decides what the
+notes (midi - fret per string), else standard. A `custom:DIR` track can name
+its tuning in `<name>.tuning` next to the audio (a tuning name or six notes,
+optionally `capo N` on a second line); CSV/JAMS labels without a midi column are
+then read in that tuning. Merging Guitar Pro tracks whose tunings or capos differ
+is refused. `run --tuning` decides what the
 app's fretter is told: `ref` (default, the track's own tuning and capo),
 `standard`, `auto` (the app detects standard/eb/d/drop-d from the notes, no
 capo), or a tuning name / six notes. A mode other than `ref` is added to the

@@ -49,9 +49,8 @@ UNPLAYABLE_COST = 4.0  # per note with no position, when comparing tunings
 # drop D). A D-standard riff still plays E2 (fret 2) about as often as its
 # open D2, while transcription strays put far fewer notes below E2 in a
 # standard song (Nothing Else Matters, basic-pitch: 0.46 D2 per E2; Come As
-# You Are: 0.81-0.86). So going down from D2, the first low string with
-# enough notes, and at least BASS_RATIO of the E2 count, is taken; else
-# standard. Fingering cost only chooses among tunings sharing that low string
+# You Are: 0.81-0.86). So the most-played of D2 and Eb2 is taken, if it has
+# enough notes and at least BASS_RATIO of the E2 count; else standard. Fingering cost only chooses among tunings sharing that low string
 # (D standard or drop D).
 MIN_BASS_NOTES = 4  # fewer than this: no evidence
 BASS_RATIO = 0.6  # low-string notes per E2 note needed
@@ -116,11 +115,23 @@ def with_capo(tuning: Sequence[int], capo: int) -> tuple[int, ...]:
 
 
 def string_labels(tuning: Sequence[int]) -> dict[int, str]:
-    """Tab labels per string index, high string lower-cased when it shares the low string's name."""
+    """
+    Tab labels per string index, all different: the top string is lower-case
+    (as in "e"), so is the highest copy of any other repeated name (DADGAD:
+    D A D G a d), and names still repeated get their octave (D2 ... D3).
+    """
     labels = {i: note_name(m) for i, m in enumerate(tuning)}
     top = len(tuning) - 1
-    if labels[top] == labels[0]:
-        labels[top] = labels[top].lower()
+    labels[top] = labels[top].lower()
+    for name in sorted(set(labels.values())):
+        same = [i for i, v in labels.items() if v == name]
+        if len(same) > 1 and name.lower() not in labels.values():
+            labels[max(same)] = name.lower()
+    for name in sorted(set(labels.values())):
+        same = [i for i, v in labels.items() if v == name]
+        if len(same) > 1:
+            for i in same:
+                labels[i] = note_name(tuning[i], octave=True)
     return labels
 
 
@@ -132,10 +143,10 @@ def detect_tuning(
     """
     Pick the tuning from the notes.
 
-    Going up from the lowest candidate low string (D2, then Eb2, plus any
-    capo), the first played at least MIN_BASS_NOTES times and at least
-    BASS_RATIO times as often as E2 is taken as the open low string; if none
-    is, the answer is standard. Candidates sharing that
+    The most-played candidate low string below E2 (D2 or Eb2, plus any capo)
+    is taken as the open low string if it is played at least MIN_BASS_NOTES
+    times and at least BASS_RATIO times as often as E2; otherwise the answer
+    is standard. Candidates sharing that
     low string are told apart by fingering cost (the tab's Viterbi). Returns
     the tuning and the per-note fingering cost of each candidate considered
     (empty when only one was possible), for logging.
@@ -147,9 +158,11 @@ def detect_tuning(
     e2 = min(STANDARD)
     lows = sorted({min(parse_tuning(c)) for c in candidates if min(parse_tuning(c)) < e2})
     bass = Counter(n.midi - capo for n in notes if lows and lows[0] <= n.midi - capo <= e2)
-    # Lowest first: the first low string with enough notes of its own wins
-    low = next((m for m in lows if bass[m] >= MIN_BASS_NOTES and bass[m] >= BASS_RATIO * bass[e2]), None)
-    if low is None:
+    # The most-played candidate low string (ties: the higher), if it has enough
+    # notes of its own: comparing each only with E2 would let a few D2 strays
+    # beat the open Eb2 of an Eb song, where E2 (fret 1) is rare.
+    low = max(lows, key=lambda m: (bass[m], m)) if lows else None
+    if low is None or bass[low] < MIN_BASS_NOTES or bass[low] < BASS_RATIO * bass[e2]:
         return STANDARD, {}
     eligible = [c for c in candidates if min(parse_tuning(c)) == low]
     if len(eligible) == 1:

@@ -161,11 +161,16 @@ def read_tab(path: Path, track: int | list[int] = 0, measures: tuple[int, int] |
         raise ValueError(f"unsupported tab format {path.suffix} (use .gp3/.gp4/.gp5/.gpx/.gp or .csv)")
     if isinstance(track, int):
         return reader(path, track, measures)
-    parts, tags = [], set()
+    parts, tags, setups = [], set(), set()
     for t in track:
         notes, t_tags = reader(path, t, measures)
         parts.append(notes)
         tags |= t_tags
+        setups.add(frozenset(x for x in t_tags if x.startswith(("tuning:", "capo:"))))
+    if len(setups) > 1:
+        # One Track carries one tuning and capo; strings/frets from different ones can't be scored together
+        found = "; ".join(sorted(", ".join(sorted(s)) or "tuning:standard" for s in setups))
+        raise ValueError(f"tracks {track} of {path.name} differ in tuning or capo ({found}): merge only matching tracks")
     return merge_tracks(parts), tags | {"multi-track"}
 
 

@@ -234,7 +234,7 @@ def _observations(ann: dict) -> list[dict]:
     return data
 
 
-def load_jams(path: Path) -> list[TabNote]:
+def load_jams(path: Path, tuning=OPEN_STRING_MIDI) -> list[TabNote]:
     """GuitarSet-style JAMS: one note_midi annotation per string, data_source = '0'..'5'."""
     jam = json.loads(Path(path).read_text())
     notes: list[TabNote] = []
@@ -249,15 +249,15 @@ def load_jams(path: Path) -> list[TabNote]:
             t, d = float(ob["time"]), float(ob["duration"])
             fret = None
             if string is not None:
-                fret = int(round(midi)) - OPEN_STRING_MIDI[string]
+                fret = int(round(midi)) - tuning[string]
                 if not 0 <= fret <= 24:
                     string, fret = None, None
             notes.append(TabNote(t, t + d, midi, string, fret))
     return sorted(notes, key=lambda n: (n.onset, n.midi))
 
 
-def load_csv(path: Path) -> list[TabNote]:
-    """Columns: onset, offset, and midi and/or string+fret (string 0 = low E)."""
+def load_csv(path: Path, tuning=OPEN_STRING_MIDI) -> list[TabNote]:
+    """Columns: onset, offset, and midi and/or string+fret (string 0 = low string, frets from the nut)."""
     notes = []
     with open(path, newline="") as f:
         for row in csv.DictReader(f):
@@ -266,7 +266,7 @@ def load_csv(path: Path) -> list[TabNote]:
             string = int(s) if s else None
             fret = int(fr) if fr else None
             m = row.get("midi", "").strip()
-            midi = float(m) if m else OPEN_STRING_MIDI[string] + fret
+            midi = float(m) if m else tuning[string] + fret
             notes.append(TabNote(float(row["onset"]), float(row["offset"]), midi, string, fret))
     return sorted(notes, key=lambda n: (n.onset, n.midi))
 
@@ -426,11 +426,25 @@ def _paired(folder: Path, dataset: str) -> list[Track]:
               and not any(part.startswith("_") for part in p.relative_to(folder).parent.parts))
     for audio in sorted(audios):
         ref = None
+        # Optional <name>.tuning: a tuning name or six notes ("D2 A2 D3 G3 B3 E4"),
+        # and optionally "capo N" on a second line. Labels are standard otherwise.
+        tuning, tags = OPEN_STRING_MIDI, set()
+        side = audio.with_suffix(".tuning")
+        if side.exists():
+            from guitar_tabber.tuning import parse_tuning, tuning_name
+
+            lines = [x.strip() for x in side.read_text().splitlines() if x.strip()]
+            tuning = parse_tuning(lines[0])
+            tags.add(f"tuning:{tuning_name(tuning) or ','.join(map(str, tuning))}")
+            capo = next((int(x.split()[1]) for x in lines[1:] if x.lower().startswith("capo")), 0)
+            if capo:
+                tags |= {"capo", f"capo:{capo}"}
         for ext, loader in ((".jams", load_jams), (".csv", load_csv)):
             label = audio.with_suffix(ext)
             if label.exists():
-                ref = loader(label)
-        tags = {"unscored"} if ref is None else set()
+                ref = loader(label, tuning)
+        if ref is None:
+            tags.add("unscored")
         tracks.append(_tagged(Track(audio.stem, dataset, audio, ref, tags)))
     return tracks
 

@@ -135,7 +135,8 @@ def detect_notes_for_engine(
     Run the chosen note detector on a WAV file, falling back to pyin if needed.
 
     lowest_midi is the lowest open string (with any capo); a tuning below
-    standard lowers basic-pitch's frequency floor so its low notes are heard.
+    standard lowers basic-pitch's frequency floor (75 Hz) so its low notes are
+    heard, and one below D2 lowers pyin's (65 Hz and D2) too.
     """
     if engine not in ENGINES:
         raise ValueError(f"Unknown engine {engine!r}; expected one of {ENGINES}")
@@ -150,6 +151,11 @@ def detect_notes_for_engine(
             return detect_notes_polyphonic(wav_path, fmin_hz=min(75.0, 0.97 * _hz(lowest_midi)))
         return detect_notes_polyphonic(wav_path)
     y, sr = load_audio(wav_path, sample_rate=analysis_sr)
+    if lowest_midi is not None and lowest_midi < 38:
+        floor = 0.97 * _hz(lowest_midi)
+        return merge_nearby_same_pitch(
+            detect_notes(y, sr, fmin_hz=min(65.0, floor), midi_floor=float(lowest_midi))
+        )
     return merge_nearby_same_pitch(detect_notes(y, sr))
 
 
