@@ -36,6 +36,17 @@ def test_default_weights_match_the_handtuned_mapper(line):
     assert names(decode_fingerings(frames, model=FretModel())) == names(map_sequence_to_frets(frames))
 
 
+def test_default_cost_matches_handtuned_for_a_wide_frame_with_open_strings():
+    from guitar_tabber.fret_decoder import decode_with_cost
+    from guitar_tabber.fretboard import map_sequence_with_cost
+
+    frames = [[40, 52, 57, 62, 71, 76, 80], [45, 60, 64]]  # greedy fallback: open E + frets 12-17
+    want_f, want_c = map_sequence_with_cost(frames)
+    got_f, got_c = decode_with_cost(frames, model=FretModel())
+    assert names(got_f) == names(want_f)
+    assert got_c == pytest.approx(want_c)
+
+
 def test_model_round_trips_through_json(tmp_path):
     m = FretModel(string_counts={64: [0, 0, 1, 2, 3, 4]})
     assert m.neglogp(5, 0) < m.neglogp(3, 9)
@@ -180,3 +191,19 @@ def test_shipped_model_keeps_a_high_lick_off_open_strings():
     lick = [[midi(p)] for p in ["D12", "D14", "G12", "B13", "B15"]]
     out = decode_fingerings(lick, model=load_model())
     assert all(p.fret >= 5 for f in out for p in f)
+
+
+def test_capo_tabs_are_counted_from_the_capo(tmp_path, monkeypatch):
+    pytest.importorskip("scipy")
+    import benchmark.align as align
+    import benchmark.train_fretter as tf
+
+    monkeypatch.setenv("GUITAR_TABBER_DATA", str(tmp_path / "data"))
+    (tmp_path / "t").mkdir()
+    (tmp_path / "t" / "song.gp5").write_bytes(b"")
+    # Capo 2: an open-string shape read from the nut is fret 2
+    nut = _tab_notes(["e2", "B3", "G2", "B5"])
+    monkeypatch.setattr(align, "read_tab", lambda path, t: (nut, {"capo", "capo:2"}))
+    monkeypatch.setattr(tf, "_track_count", lambda path: 1)
+    (piece,) = tf.folder_pieces(tmp_path / "t")
+    assert names(piece.gold) == ["e0", "B1", "G0", "B3"]

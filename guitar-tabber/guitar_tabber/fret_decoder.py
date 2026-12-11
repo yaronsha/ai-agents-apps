@@ -184,7 +184,7 @@ def _static_features(fingering: Fingering, h: int, model: FretModel, wide: bool)
     if fretted and not wide and max(fretted) > h + HAND_SPAN:
         f[2] = 1.0
     f[3] = 1.0 if wide else 0.0
-    if n_open and h > HAND_SPAN + 1:
+    if n_open and h > HAND_SPAN + 1 and not wide:  # as fretboard._hand_options' wide branch
         f[4] = n_open
     f[5] = sum(model.neglogp(p.string_index, p.fret) for p in fingering)
     if fretted:

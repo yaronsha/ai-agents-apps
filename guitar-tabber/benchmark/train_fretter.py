@@ -1,8 +1,11 @@
 """
 Learn the fret decoder's weights from real tabs (issue #92).
 
-    python -m benchmark train-fretter                 # cross-validate by player, then train and save
-    python -m benchmark train-fretter --no-cv --out /tmp/m.json
+    python -m benchmark train-fretter                 # cross-validate by player only
+    python -m benchmark train-fretter --no-cv --out /tmp/m.json   # train and save
+    # the shipped model (guitar_tabber/data/fret_model.json) was built with:
+    python -m benchmark train-fretter --no-guitarset --tabs ~/guitar-tabber-data/train-tabs \
+        --epochs 0 --fix prior=0.5 --fix open_up=1.2 --out guitar_tabber/data/fret_model.json
 
 Training data: GuitarSet's hexaphonic annotations, which give the string of
 every note as really played. Player 05 is the benchmark's test split, so it is
@@ -181,7 +184,7 @@ def folder_pieces(folder: Path) -> list[Piece]:
             n_tracks, err = _track_count(f), None
             for t in range(n_tracks):
                 try:
-                    notes, _ = read_tab(f, t)
+                    notes, tags = read_tab(f, t)
                 except ValueError as exc:  # not a 6-string guitar track
                     err = err or exc
                     continue
@@ -189,6 +192,12 @@ def folder_pieces(folder: Path) -> list[Piece]:
                     err = exc
                     print(f"  {f.name} track {t}: {type(exc).__name__}: {exc}", file=sys.stderr)
                     continue
+                # read_tab counts frets from the nut; the decoder scores shapes
+                # from the capo (as tab_fingerings does), so count them that way.
+                capo = next((int(x[5:]) for x in tags if x.startswith("capo:")), 0)
+                if capo:
+                    notes = [TabNote(n.onset, n.offset, n.midi, n.string, n.fret - capo)
+                             for n in notes if n.has_tab and n.fret >= capo]
                 parts.append((f"{f.stem}#{t}", notes))
             if not parts:
                 print(f"  {f.name}: no usable 6-string guitar track ({n_tracks} tracks; {err})", file=sys.stderr)
@@ -354,7 +363,9 @@ def cmd_train_fretter(args) -> int:
 
 def add_parser(sub) -> None:
     p = sub.add_parser("train-fretter", help="learn the fret decoder from GuitarSet tabs (issue #92)")
-    p.add_argument("--out", default=str(DEFAULT_MODEL_PATH), help="model JSON, or 'none'")
+    p.add_argument("--out", default="none",
+                   help=f"model JSON to write (default: none). The app's model is {DEFAULT_MODEL_PATH}; "
+                   "write it only on purpose")
     p.add_argument("--tabs", action="append", help="extra folder of tabs (Guitar Pro, JAMS, CSV with string/fret); "
                    "one cross-validation group per folder; benchmark songs are skipped")
     p.add_argument("--no-guitarset", action="store_true", help="train on --tabs only")
