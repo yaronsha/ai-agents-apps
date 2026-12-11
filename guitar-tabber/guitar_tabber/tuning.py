@@ -46,10 +46,15 @@ UNPLAYABLE_COST = 4.0  # per note with no position, when comparing tunings
 # benchmark it moved standard GuitarSet takes to drop D or Eb for savings of a
 # few hundredths per note. What does tell is the bass: the open low string is
 # the commonest low note of a song (E2 in standard, Eb2 in Eb, D2 in D and
-# drop D). So the commonest of the candidates' low-string notes picks the low
-# string, and the fingering cost only chooses among tunings sharing it (D
-# standard or drop D).
-MIN_BASS_NOTES = 4  # fewer than this: no evidence, stay in standard
+# drop D). A D-standard riff still plays E2 (fret 2) about as often as its
+# open D2, while transcription strays put far fewer notes below E2 in a
+# standard song (Nothing Else Matters, basic-pitch: 0.46 D2 per E2; Come As
+# You Are: 0.81-0.86). So going down from D2, the first low string with
+# enough notes, and at least BASS_RATIO of the E2 count, is taken; else
+# standard. Fingering cost only chooses among tunings sharing that low string
+# (D standard or drop D).
+MIN_BASS_NOTES = 4  # fewer than this: no evidence
+BASS_RATIO = 0.6  # low-string notes per E2 note needed
 
 _NOTE_NAMES = ("C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B")
 _PC = {n.lower(): i for i, n in enumerate(_NOTE_NAMES)}
@@ -127,9 +132,10 @@ def detect_tuning(
     """
     Pick the tuning from the notes.
 
-    The commonest of the candidates' low-string notes (E2, Eb2, D2, plus any
-    capo) is taken as the open low string; with fewer than MIN_BASS_NOTES of it, or no candidate
-    whose low string it is, the answer is standard. Candidates sharing that
+    Going up from the lowest candidate low string (D2, then Eb2, plus any
+    capo), the first played at least MIN_BASS_NOTES times and at least
+    BASS_RATIO times as often as E2 is taken as the open low string; if none
+    is, the answer is standard. Candidates sharing that
     low string are told apart by fingering cost (the tab's Viterbi). Returns
     the tuning and the per-note fingering cost of each candidate considered
     (empty when only one was possible), for logging.
@@ -138,14 +144,14 @@ def detect_tuning(
 
     from .tab import fingering_cost
 
-    lows = {min(parse_tuning(c)) for c in candidates} | {min(STANDARD)}
-    bass = Counter(n.midi - capo for n in notes if n.midi - capo in lows)
-    if not bass:
+    e2 = min(STANDARD)
+    lows = sorted({min(parse_tuning(c)) for c in candidates if min(parse_tuning(c)) < e2})
+    bass = Counter(n.midi - capo for n in notes if lows and lows[0] <= n.midi - capo <= e2)
+    # Lowest first: the first low string with enough notes of its own wins
+    low = next((m for m in lows if bass[m] >= MIN_BASS_NOTES and bass[m] >= BASS_RATIO * bass[e2]), None)
+    if low is None:
         return STANDARD, {}
-    low, count = max(bass.items(), key=lambda kv: (kv[1], kv[0]))  # ties: the higher note
     eligible = [c for c in candidates if min(parse_tuning(c)) == low]
-    if count < MIN_BASS_NOTES or not eligible or low == min(STANDARD):
-        return STANDARD, {}
     if len(eligible) == 1:
         return parse_tuning(eligible[0]), {}
     costs: dict[str, float] = {}

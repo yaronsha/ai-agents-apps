@@ -205,3 +205,20 @@ def test_detect_prefers_cheaper_d_standard_over_drop_d():
     """Both have a low D string; the fingering cost decides between them."""
     tuning, costs = detect_tuning(repeated(notes_of(song("romanza_poly"), TUNINGS["d"])))
     assert costs["d"] < costs["drop-d"] and tuning == TUNINGS["d"]
+
+
+@pytest.mark.parametrize("counts, expected", [
+    ({38: 120, 39: 60, 40: 139}, "d"),  # Come As You Are: E2 at fret 2 outnumbers open D2
+    ({38: 195, 39: 58, 40: 242}, "d"),
+    ({39: 44}, "eb"),  # Sweet Child
+    ({38: 1, 39: 32, 40: 6}, "eb"),
+    ({38: 172, 40: 370}, "standard"),  # Nothing Else Matters with basic-pitch strays
+    ({38: 11, 40: 272}, "standard"),  # Tears in Heaven
+    ({38: 3, 40: 0}, "standard"),  # too few to count
+])
+def test_detect_low_string_from_bass_counts(counts, expected):
+    """Bass-note counts measured on the benchmark songs (oracle and basic-pitch notes)."""
+    upper = [Note(0.5 * k, 0.4, 0.0, 57 + k % 5, 1.0) for k in range(40)]
+    bass = [Note(0.5 * k + 0.25, 0.2, 0.0, m, 1.0) for m, c in counts.items() for k in range(c)]
+    tuning, costs = detect_tuning(sorted(upper + bass, key=lambda n: n.time))
+    assert tuning in ((TUNINGS["d"], TUNINGS["drop-d"]) if expected == "d" else (TUNINGS[expected],)), costs
