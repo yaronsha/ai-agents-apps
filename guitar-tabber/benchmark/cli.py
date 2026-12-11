@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from . import datasets  # noqa: E402
-from .engines import Fretter, Separator, make_engine, note_to_dict  # noqa: E402
+from .engines import TUNING_MODES, Fretter, Separator, make_engine, note_to_dict, resolve_tuning  # noqa: E402
 from .metrics import TabNote, score_track  # noqa: E402
 from .report import render_report  # noqa: E402
 
@@ -56,8 +56,11 @@ def _select(args) -> list[datasets.Track]:
     return tracks
 
 
-def _ascii_tab(notes: list[TabNote]) -> str:
+def _ascii_tab(notes: list[TabNote], tuning=None) -> str:
     from guitar_tabber.tab import format_ascii_tab
+    from guitar_tabber.tuning import STANDARD, describe, string_labels
+
+    tuning = tuple(tuning or STANDARD)
 
     frames: list[dict[int, int]] = []
     start = None
@@ -66,7 +69,7 @@ def _ascii_tab(notes: list[TabNote]) -> str:
             frames.append({})
             start = n.onset
         frames[-1].setdefault(n.string, n.fret)
-    return format_ascii_tab(frames)
+    return f"Tuning: {describe(tuning)} (frets from the nut)\n" + format_ascii_tab(frames, labels=string_labels(tuning))
 
 
 def cmd_download(args) -> int:
@@ -96,6 +99,7 @@ def cmd_run(args) -> int:
     written = []
     for spec in args.engine:
         engine = make_engine(spec)
+        engine.tuning_mode = args.tuning
         for inp in inputs:
             label = engine.name
             rows = []
@@ -104,20 +108,24 @@ def cmd_run(args) -> int:
                 row = {"id": t.id, "tags": sorted(t.tags)}
                 try:
                     audio = sep.stem(t) if inp == "stem" else t.audio
+                    engine.tuning_used = None
                     notes, secs = engine.notes(t, audio)
+                    tuning = engine.tuning_used or tuple(t.tuning)
                     fill = not args.no_fill_tab and not engine.native_tab and not all(n.has_tab for n in notes)
                     if args.refret or fill:
-                        notes = fretter(notes)
+                        notes = fretter(notes, *resolve_tuning(args.tuning, t))
+                        tuning = fretter.tuning_used
                         used_fretter = True
+                    row["tuning"] = list(tuning)
                     row["seconds"] = secs
                     row["duration"] = _duration(audio)
                     if t.ref is not None:
-                        row["score"] = score_track(t.ref, notes).to_dict()
+                        row["score"] = score_track(t.ref, notes, tuning).to_dict()
                     else:  # listen-and-compare: keep the notes, write the tab
                         row["notes"] = [note_to_dict(n) for n in notes]
                         tab_dir = out_dir / "tabs" / _safe(t.id)
                         tab_dir.mkdir(parents=True, exist_ok=True)
-                        (tab_dir / f"{_safe(label)}__{inp}.txt").write_text(_ascii_tab(notes) + "\n")
+                        (tab_dir / f"{_safe(label)}__{inp}.txt").write_text(_ascii_tab(notes, tuning) + "\n")
                     notes_dir = out_dir / "notes" / _safe(f"{t.dataset}__{inp}__{label}")
                     notes_dir.mkdir(parents=True, exist_ok=True)
                     (notes_dir / f"{_safe(t.id)}.json").write_text(json.dumps([note_to_dict(n) for n in notes]))
@@ -130,6 +138,8 @@ def cmd_run(args) -> int:
                 print(f"[{label} / {inp}] {k}/{len(tracks)} {t.id} {status}", file=sys.stderr)
             if used_fretter:
                 label = f"{engine.name}+{fretter.name}"
+            if args.tuning.strip().lower() != "ref":
+                label = f"{label}@{args.tuning.strip().replace(' ', '-')}"
             result = {
                 "engine": label,
                 "engine_spec": spec,
@@ -139,6 +149,7 @@ def cmd_run(args) -> int:
                 "split": args.split,
                 "input": inp if inp == "mix" else f"stem:{sep.name}",
                 "fretter": fretter.spec if used_fretter else None,
+                "tuning_mode": args.tuning,
                 "machine": f"{platform.system()} {platform.machine()} {platform.processor()}".strip(),
                 "commit": _git_commit(),
                 "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -227,6 +238,8 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--fretter", default="app", help="app | plugin:mod:fn(notes) -> notes with string/fret")
     r.add_argument("--refret", action="store_true", help="re-finger every engine's notes with --fretter")
     r.add_argument("--no-fill-tab", action="store_true", help="leave pitch-only output without string/fret")
+    r.add_argument("--tuning", default="ref",
+                   help=f"tuning to tab with: {TUNING_MODES}. ref (default) = each track's own (from its tab)")
     r.add_argument("--out", default=str(DEFAULT_OUT))
     r.add_argument("-v", "--verbose", action="store_true")
     r.set_defaults(func=cmd_run)

@@ -131,6 +131,17 @@ def fetch(path: str | None = None, realign: bool = False) -> None:
                   f"{info['snapped']:.0%} snapped to attacks", file=sys.stderr)
 
 
+def _tab_tuning_tags(tab: Path, track) -> set[str]:
+    from .align import read_tab
+
+    try:
+        _, tags = read_tab(_find_tab(tab), track)
+    except Exception as exc:  # the reference notes still give the tuning (datasets.infer_tuning)
+        print(f"could not read the tuning of {tab}: {exc}", file=sys.stderr)
+        return set()
+    return {t for t in tags if t.startswith(("tuning:", "capo"))} | ({"nonstandard-tuning"} & tags)
+
+
 def load_songs(path: str | None = None) -> list[Track]:
     mpath = manifest_path(path)
     if not mpath.exists():
@@ -146,7 +157,14 @@ def load_songs(path: str | None = None) -> list[Track]:
         tags = set(song.get("tags", []))
         info = folder / f"{song['name']}.align.json"
         if info.exists():
-            tags |= set(json.loads(info.read_text()).get("tab_tags", []))
+            data = json.loads(info.read_text())
+            tab_tags = set(data.get("tab_tags", []))
+            if song.get("tab") and not any(t.startswith("tuning:") for t in tab_tags):
+                # Aligned before tabs recorded their tuning: read just that from the tab.
+                tab_tags |= _tab_tuning_tags(mpath.parent / song["tab"], song.get("track", 0))
+                data["tab_tags"] = sorted(tab_tags)
+                info.write_text(json.dumps(data, indent=1))
+            tags |= tab_tags
         ref = load_csv(csv) if csv.exists() else None
         tags.add("aligned-tab" if ref is not None else "unscored")
         tracks.append(_tagged(Track(song["name"], "songs", wav, ref, tags)))
