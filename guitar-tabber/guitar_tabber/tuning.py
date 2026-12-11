@@ -41,12 +41,16 @@ ALIASES = {
 # ordinary (standard-style) shapes. Open tunings need a slide/chord context
 # that note costs alone can't tell apart, so they must be asked for by name.
 DETECT_CANDIDATES = ("standard", "eb", "d", "drop-d")
-# Cost per note a non-standard tuning must save before it wins, so a song in
-# Eb or Ab played in standard tuning is not re-tuned just because it has
-# fewer open strings. Drop D only changes the low string, so its savings are
-# small and its threshold is too.
+# Cost per note a non-standard tuning must save over standard before it
+# wins, so a song in Eb or Ab played in standard tuning is not re-tuned just
+# because it has fewer open strings. Drop D only changes the low string, so
+# its savings are small and its threshold is too. The thresholds only gate
+# leaving standard: among the other tunings the cheapest wins outright, so a
+# low threshold can't make drop D beat a cheaper D standard.
 DETECT_PRIOR = {"standard": 0.0, "eb": 0.12, "d": 0.12, "drop-d": 0.03}
-UNPLAYABLE_COST = 4.0  # per note that has no position in a tuning
+UNPLAYABLE_COST = 4.0  # per note that has no position in a tuning...
+STRAY_SHARE = 0.02  # ...beyond this share of the notes: transcription strays
+# (bass bleed, a sub-octave ghost) must not re-tune a standard song
 
 _NOTE_NAMES = ("C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B")
 _PC = {n.lower(): i for i, n in enumerate(_NOTE_NAMES)}
@@ -125,18 +129,26 @@ def detect_tuning(
     Pick the tuning under which the notes are easiest to play.
 
     Each candidate fingers the whole sequence (the same Viterbi as the tab);
-    the cheapest per note, after DETECT_PRIOR and a cost for notes the tuning
-    can't reach (a low D in standard tuning), wins. Returns the tuning and the
-    per-note cost of each candidate, for logging.
+    cheapest non-standard one replaces standard if it saves more than its
+    DETECT_PRIOR per note. Notes a tuning can't reach (a low D in standard)
+    cost UNPLAYABLE_COST each, past a STRAY_SHARE allowance. Returns the
+    tuning and each candidate's per-note cost (without prior), for logging.
     """
     from .tab import fingering_cost
 
     if not notes:
         return STANDARD, {}
     costs: dict[str, float] = {}
+    stray = STRAY_SHARE * len(notes)
     for name in candidates:
         tuning = parse_tuning(name)
         cost, unplayable = fingering_cost(notes, tuning=with_capo(tuning, capo), max_fret=MAX_FRET - capo)
-        costs[name] = (cost + UNPLAYABLE_COST * unplayable) / len(notes) + DETECT_PRIOR.get(name, 0.12)
-    best = min(costs, key=costs.__getitem__)
+        costs[name] = (cost + UNPLAYABLE_COST * max(0.0, unplayable - stray)) / len(notes)
+    others = [c for c in costs if parse_tuning(c) != STANDARD]
+    best = min(others, key=costs.__getitem__) if others else None
+    if best is None or (
+        any(parse_tuning(c) == STANDARD for c in costs)
+        and costs[best] + DETECT_PRIOR.get(best, 0.12) >= min(costs[c] for c in costs if c not in others)
+    ):
+        return STANDARD, costs
     return parse_tuning(best), costs

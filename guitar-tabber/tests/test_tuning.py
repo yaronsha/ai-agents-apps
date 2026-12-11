@@ -178,3 +178,18 @@ def test_playability_checks_frets_against_the_tuning():
     est = [TabNote(0, 1, 38.0, 0, 0)]
     assert playability(est) == (0, 1)
     assert playability(est, TUNINGS["drop-d"]) == (1, 1)
+
+
+def test_detect_ignores_a_few_stray_low_notes():
+    """A couple of sub-E ghosts (bass bleed) must not re-tune a standard song."""
+    notes = notes_of(song("romanza_poly"), STANDARD)
+    strays = [Note(notes[i].time + 0.01, 0.2, 0.0, 38, 0.5) for i in (5, 40)]
+    assert len(strays) <= 0.02 * (len(notes) + len(strays))
+    tuning, costs = detect_tuning(sorted(notes + strays, key=lambda n: n.time))
+    assert tuning == STANDARD, costs
+
+
+def test_detect_prefers_cheaper_d_standard_over_drop_d():
+    """Drop D's low threshold only gates leaving standard; it can't beat a cheaper D standard."""
+    tuning, costs = detect_tuning(notes_of(song("romanza_poly"), TUNINGS["d"]))
+    assert costs["d"] < costs["drop-d"] and tuning == TUNINGS["d"]
