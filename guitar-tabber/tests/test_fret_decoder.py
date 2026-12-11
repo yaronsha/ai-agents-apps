@@ -38,6 +38,7 @@ def test_default_weights_match_the_handtuned_mapper(line):
 
 def test_model_round_trips_through_json(tmp_path):
     m = FretModel(string_counts={64: [0, 0, 1, 2, 3, 4]})
+    assert m.neglogp(5, 0) < m.neglogp(3, 9)
     m.weights["prior"] = 0.7
     m.save(tmp_path / "m.json")
     back = load_model(tmp_path / "m.json")

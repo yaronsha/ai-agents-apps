@@ -36,6 +36,7 @@ def detect_notes(
     split_cents: float = 60.0,
     glide_s: float = 0.045,
     jump_cents: float = 150.0,
+    midi_floor: float = 38.0,
 ) -> list[DetectedNote]:
     """
     Monophonic pitch tracking via librosa.pyin, segmented into note events.
@@ -51,6 +52,9 @@ def detect_notes(
 
     A voiced run is also split at a detected onset, so re-plucked notes of the
     same pitch stay separate even when pyin stays voiced across the attack.
+
+    midi_floor is the lowest note the salience rescue considers (D2 by
+    default; lower it with fmin_hz for tunings below D).
 
     Returns a list of DetectedNote sorted by time.
     """
@@ -68,6 +72,7 @@ def detect_notes(
         y, sr, f0, voiced_flag, voiced_probs,
         fmin_hz=fmin_hz, fmax_hz=fmax_hz,
         hop_length=hop_length, confidence_threshold=confidence_threshold,
+        midi_floor=midi_floor,
     )
     times = librosa.times_like(f0, sr=sr, hop_length=hop_length)
     onsets = _onset_frames(y, sr, hop_length)
@@ -207,6 +212,7 @@ def _rescue_with_harmonic_salience(
     hop_length: int,
     confidence_threshold: float,
     n_fft: int = 4096,
+    midi_floor: float = 38.0,
     min_level_db: float = -30.0,  # relative to the 95th-percentile frame
     min_abs_db: float = -60.0,  # dBFS floor (RMS)
     min_clarity: float = 2.0,
@@ -238,7 +244,7 @@ def _rescue_with_harmonic_salience(
 
     # Salience only for the frames that could be rescued
     mag = np.sqrt(np.abs(librosa.stft(y, n_fft=n_fft, hop_length=hop_length)))[:, :n]
-    midi_lo = max(38.0, float(librosa.hz_to_midi(fmin_hz)))
+    midi_lo = max(midi_floor, float(librosa.hz_to_midi(fmin_hz)))
     midi_hi = float(librosa.hz_to_midi(fmax_hz))
     cands, sal = _harmonic_salience(mag[:, cols], sr, n_fft, midi_lo, midi_hi)
     del mag

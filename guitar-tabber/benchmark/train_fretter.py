@@ -178,11 +178,11 @@ def train(pieces: list[Piece], epochs: int = 8, lr: float = 0.05, seed: int = 0,
         mistakes = 0
         t0 = time.time()
         for layers, sil, allowed, gold_keys in examples:
-            pred = viterbi(layers, sil, w)
+            pred, _ = viterbi(layers, sil, w)
             wrong = any(i >= 0 and _keyset(layers[k].states[i][0]) != gold_keys[k] for k, i in enumerate(pred))
             if wrong:
                 mistakes += 1
-                gold = viterbi(layers, sil, w, allowed)
+                gold, _ = viterbi(layers, sil, w, allowed)
                 step = path_features(layers, sil, gold) - path_features(layers, sil, pred)
                 w = w - lr * free * (step + l2 * (w - w0))
             w_sum += w
@@ -200,7 +200,7 @@ def evaluate(pieces: list[Piece], model: FretModel) -> dict:
     total = [0, 0]
     for p in pieces:
         layers = build_lattice(p.frames, p.silences, model)
-        path = viterbi(layers, p.silences, w)
+        path, _ = viterbi(layers, p.silences, w)
         hit = cnt = 0
         for k, i in enumerate(path):
             pred = _keyset(layers[k].states[i][0]) if i >= 0 else frozenset()

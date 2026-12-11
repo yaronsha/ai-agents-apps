@@ -8,7 +8,7 @@ Pipeline:
 1. **Extract** audio with `ffmpeg` (mono WAV)
 2. **Separate** a guitar stem with **Demucs** (`htdemucs_6s` → dedicated `guitar` stem; falls back to `other` on 4-stem models)
 3. **Detect** notes with Spotify's **basic-pitch** (polyphonic: chords and fingerpicking), filtering out overtone ghosts and ringing-string re-triggers. `--engine pyin` uses monophonic **librosa.pyin** instead
-4. **Map** MIDI pitches to a standard-tuning (EADGBE) fretboard (prefer lower frets)
+4. **Map** MIDI pitches to the fretboard of the chosen tuning (standard EADGBE unless `--tuning`/`--capo` say otherwise), choosing hand positions over the whole sequence
 5. **Emit** ASCII tablature to stdout and `<input>.tab.txt`
 
 ## System requirements
@@ -54,7 +54,19 @@ python -m guitar_tabber path/to/song.mp3 --keep-stems -v
 
 # Choose Demucs model / device
 python -m guitar_tabber song.mp3 --model htdemucs_6s --device cpu
+
+# Other tunings and capo: names (eb, d, drop-d, drop-c#, drop-c, c, open-g,
+# open-d, open-e, dadgad), six notes low to high, or auto (standard/eb/d/drop-d)
+python -m guitar_tabber come_as_you_are.mp3 --tuning d
+python -m guitar_tabber song.mp3 --tuning "D2 A2 D3 G3 B3 E4" --capo 2
+python -m guitar_tabber song.mp3 --tuning auto
 ```
+
+With a capo, tab frets count from the capo, as printed tabs do. `--tuning auto`
+looks at the bass: if open D2 is played at least about 0.6 times as often as E2
+it picks D standard or drop D (whichever is easier to finger), else the same
+test for Eb2 picks Eb, otherwise standard. A song that never plays its open low string stays in standard, and a
+capo is never detected, so give the tuning and capo when you know them.
 
 Output example:
 
@@ -132,7 +144,7 @@ python tests/evaluate_accuracy.py --engine pyin -v romanza_poly
 | **Recording quality** | Distortion, heavy FX, room noise, and low bitrate hurt accuracy. Clean DI or close-mic acoustic works better than a phone recording of a live band. |
 | **Electric vs acoustic** | Both are accepted, but noise floors and timbre differ; aggressive amp gain confuses pitch trackers. |
 | **Expression** | Bends, slides, vibrato, harmonics, palm mutes, and whammy tricks are **not** notated — you get fretted pitch snapshots. |
-| **Tuning** | Assumes **standard EADGBE** at A=440. Drop tunings / capos will map to wrong frets. |
+| **Tuning** | Standard EADGBE at A=440 unless you pass `--tuning` / `--capo`. `--tuning auto` tells D and Eb tunings apart from standard only when low notes or open-string shapes show it; it does not detect a capo. |
 | **Fret choice** | Ambiguous pitches prefer **lower frets / open strings**. Alternate positions (e.g. 5th-fret A vs open A) may not match the original fingering. |
 | **Timing / rhythm** | Tab frames are one column per detected note, not strict rhythmic notation. No time signature or beat grid. |
 | **Speed / resources** | Demucs on CPU is slow for long tracks. Prefer short clips while experimenting. |

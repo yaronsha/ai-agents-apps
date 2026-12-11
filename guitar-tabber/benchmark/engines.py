@@ -31,7 +31,38 @@ def _load_attr(spec: str) -> tuple[object, Callable]:
     return mod, getattr(mod, fn_name)
 
 
-def note_from_dict(d: dict) -> TabNote:
+STANDARD = (40, 45, 50, 55, 59, 64)
+TUNING_MODES = "ref | standard | auto | a tuning name (eb, d, drop-d, ...) or six notes"
+
+
+def resolve_tuning(mode: str, track: Track) -> tuple[tuple[int, ...] | None, int]:
+    """(open strings, capo) to tab ``track`` with; open strings None = detect from the notes."""
+    m = mode.strip().lower()
+    if m == "ref":
+        return tuple(track.tuning or STANDARD), int(track.capo or 0)
+    if m == "auto":
+        return None, 0
+    from guitar_tabber.tuning import parse_tuning
+
+    return parse_tuning(mode), 0
+
+
+def finger(det, tuning, capo, model=None):
+    """
+    App fingering of DetectedNotes under (tuning, capo) from resolve_tuning.
+    Returns (positions with frets counted from the nut, the tuning used).
+    """
+    from guitar_tabber.tab import tab_fingerings
+
+    if tuning is None:
+        from guitar_tabber.tuning import detect_tuning
+
+        tuning, _ = detect_tuning(det, capo=capo)
+    _, positions = tab_fingerings(det, tuning=tuning, capo=capo, model=model)
+    return [(p.string_index, p.fret + capo) if p else None for p in positions], tuple(tuning)
+
+
+def note_from_dict(d: dict, tuning=STANDARD) -> TabNote:
     onset = float(d.get("onset", d.get("time", 0.0)))
     offset = float(d["offset"]) if "offset" in d else onset + float(d.get("duration", 0.1))
     s, f = d.get("string"), d.get("fret")
@@ -41,7 +72,7 @@ def note_from_dict(d: dict) -> TabNote:
     if midi is None:
         if s is None or f is None:
             raise ValueError(f"note needs midi or string+fret: {d}")
-        midi = (40, 45, 50, 55, 59, 64)[s] + f
+        midi = tuning[s] + f
     return TabNote(onset, offset, float(midi), s, f)
 
 
@@ -53,10 +84,16 @@ def note_to_dict(n: TabNote) -> dict:
 # ---------------------------------------------------------------- fret mappers
 
 class Fretter:
-    """Turns notes into notes with string/fret. ``app`` = guitar-tabber's own mapper."""
+    """
+    Turns notes into notes with string/fret. ``app`` = guitar-tabber's own mapper.
+
+    A plug-in is called as fn(notes) or, if it takes them, fn(notes, tuning=..., capo=...);
+    its frets count from the nut. ``tuning_used`` is the tuning of the last call.
+    """
 
     def __init__(self, spec: str = "app") -> None:
         self.spec = spec
+        self.tuning_used: tuple[int, ...] = STANDARD
         if spec == "app":
             self.name = "appfret"
             self._fn = _app_fret
@@ -64,33 +101,47 @@ class Fretter:
             from guitar_tabber.fret_decoder import load_model
 
             path = Path(spec[len("model:"):]).expanduser()
-            model = load_model(path) if str(path) != "default" else load_model("default")
             if str(path) != "default" and not path.exists():
                 raise SystemExit(f"fret model {path} not found")
+            model = load_model("default" if str(path) == "default" else path)
             self.name = f"fret-{path.stem}"
-            self._fn = lambda notes: _app_fret(notes, model)
+            self._fn = lambda notes, tuning, capo: _app_fret(notes, tuning, capo, model)
         elif spec.startswith("plugin:"):
+            import inspect
+
             mod, fn = _load_attr(spec[len("plugin:"):])
             self.name = getattr(mod, "NAME", spec.rsplit(":", 1)[-1])
-            self._fn = lambda notes: [note_from_dict(d) for d in fn([note_to_dict(n) for n in notes])]
+            takes = "tuning" in inspect.signature(fn).parameters
+
+            def run(notes, tuning, capo):
+                tuning = tuple(tuning or STANDARD)  # auto is the app's; a plug-in gets standard
+                kw = {"tuning": list(tuning), "capo": capo} if takes else {}
+                out = fn([note_to_dict(n) for n in notes], **kw)
+                return [note_from_dict(d, tuning) for d in out], tuning
+
+            self._fn = run
         else:
             raise SystemExit(f"Unknown fretter {spec!r}: use 'app', 'model:PATH.json' or 'plugin:module:function'")
 
-    def __call__(self, notes: list[TabNote]) -> list[TabNote]:
+    def __call__(self, notes: list[TabNote], tuning=STANDARD, capo: int = 0) -> list[TabNote]:
+        """``tuning`` None = detect it (app fretter only)."""
         bare = [TabNote(n.onset, n.offset, n.midi) for n in notes]
-        return self._fn(bare) if bare else []
+        if not bare:
+            self.tuning_used = tuple(tuning or STANDARD)
+            return []
+        out, self.tuning_used = self._fn(bare, tuning, capo)
+        return out
 
 
-def _app_fret(notes: list[TabNote], model=None) -> list[TabNote]:
+def _app_fret(notes: list[TabNote], tuning, capo, model=None):
     from guitar_tabber.pitch import DetectedNote
-    from guitar_tabber.tab import tab_fingerings
 
     notes = sorted(notes, key=lambda n: n.onset)
     det = [DetectedNote(n.onset, n.offset - n.onset, 440.0 * 2 ** ((n.midi - 69) / 12),
                         int(round(n.midi)), 1.0) for n in notes]
-    _, positions = tab_fingerings(det, model=model)
-    return [TabNote(n.onset, n.offset, n.midi, p.string_index if p else None, p.fret if p else None)
-            for n, p in zip(notes, positions)]
+    positions, used = finger(det, tuning, capo, model)
+    return [TabNote(n.onset, n.offset, n.midi, *(p if p else (None, None)))
+            for n, p in zip(notes, positions)], used
 
 
 # ---------------------------------------------------------------- separators
@@ -143,6 +194,8 @@ class Separator:
 
 class Engine:
     native_tab = False  # True: the engine picks strings itself; never re-fingered unless --refret
+    tuning_mode = "ref"  # see resolve_tuning; built-in engines finger with it
+    tuning_used: tuple[int, ...] | None = None  # set by engines that finger notes themselves
     name: str
     trained_on: list[str]
     meta: dict
@@ -168,17 +221,18 @@ class BuiltinEngine(Engine):
 
     def notes(self, track, audio):
         from guitar_tabber.pipeline import detect_notes_for_engine
-        from guitar_tabber.tab import tab_fingerings
+        from guitar_tabber.tuning import DETECT_CANDIDATES, parse_tuning
 
+        tuning, capo = resolve_tuning(self.tuning_mode, track)
+        lowest = min(tuning) if tuning else min(min(parse_tuning(c)) for c in DETECT_CANDIDATES)
         t0 = time.perf_counter()
         # basic-pitch's CoreML backend prints debug lines to stdout on every
         # window; keep stdout for the report.
         with contextlib.redirect_stdout(io.StringIO()):
-            det = detect_notes_for_engine(Path(audio), self.name)
-        _, positions = tab_fingerings(det)
+            det = detect_notes_for_engine(Path(audio), self.name, lowest_midi=lowest + capo)
+        positions, self.tuning_used = finger(det, tuning, capo)
         secs = time.perf_counter() - t0
-        return [TabNote(n.time, n.time + n.duration, float(n.midi),
-                        p.string_index if p else None, p.fret if p else None)
+        return [TabNote(n.time, n.time + n.duration, float(n.midi), *(p if p else (None, None)))
                 for n, p in zip(det, positions)], secs
 
 
@@ -206,7 +260,8 @@ class PluginEngine(Engine):
         secs = time.perf_counter() - t0
         if isinstance(out, dict):
             out = out["notes"]
-        return [note_from_dict(d) for d in out], secs
+        self.tuning_used = tuple(track.tuning or STANDARD)
+        return [note_from_dict(d, self.tuning_used) for d in out], secs
 
 
 class PredictionsEngine(Engine):
@@ -228,7 +283,8 @@ class PredictionsEngine(Engine):
         if isinstance(data, dict):
             secs = data.get("seconds")
             data = data["notes"]
-        return [note_from_dict(d) for d in data], secs
+        self.tuning_used = tuple(track.tuning or STANDARD)
+        return [note_from_dict(d, self.tuning_used) for d in data], secs
 
 
 def make_engine(spec: str) -> Engine:

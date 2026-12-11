@@ -63,6 +63,21 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     p.add_argument(
+        "--tuning",
+        default="standard",
+        help=(
+            "Guitar tuning: standard, eb (half step down), d (whole step down), drop-d, "
+            "drop-c#, drop-c, c, open-g, open-d, open-e, dadgad; six notes low to high "
+            "like 'D2 A2 D3 G3 B3 E4'; or auto to detect standard/eb/d/drop-d (default: standard)"
+        ),
+    )
+    p.add_argument(
+        "--capo",
+        type=int,
+        default=0,
+        help="Capo fret; tab frets count from the capo (default: 0)",
+    )
+    p.add_argument(
         "-v",
         "--verbose",
         action="store_true",
@@ -88,6 +103,18 @@ def main(argv: list[str] | None = None) -> int:
     for noisy in ("numba", "numba.core", "filelock", "urllib3", "httpx", "httpcore", "httpx2", "httpcore2", "huggingface_hub"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
 
+    if args.tuning.strip().lower() != "auto":
+        from .tuning import parse_tuning
+
+        try:
+            parse_tuning(args.tuning)
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+    if not 0 <= args.capo < 24:
+        print("error: --capo must be between 0 and 23", file=sys.stderr)
+        return 1
+
     if not args.input.exists():
         print(f"error: input not found: {args.input}", file=sys.stderr)
         return 1
@@ -101,6 +128,8 @@ def main(argv: list[str] | None = None) -> int:
             demucs_model=args.model,
             device=args.device,
             engine=args.engine,
+            tuning=args.tuning,
+            capo=args.capo,
         )
     except Exception as exc:
         logging.exception("Pipeline failed")

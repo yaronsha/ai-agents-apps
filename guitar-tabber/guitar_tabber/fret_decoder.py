@@ -36,6 +36,7 @@ from .fretboard import (
     REST_GAP,
     Fingering,
     FretPosition,
+    Tuning,
     _frame_candidates,
 )
 
@@ -105,8 +106,13 @@ class FretModel:
     def vector(self) -> np.ndarray:
         return np.array([self.weights.get(f, DEFAULT_WEIGHTS[f]) for f in FEATURES], float)
 
-    def neglogp(self, midi: int, string: int) -> float:
-        """-log P(string | pitch) from the tab counts; 0 when there are none."""
+    def neglogp(self, string: int, fret: int) -> float:
+        """
+        -log P(string | pitch) from the tab counts; 0 when there are none.
+        Counts are kept in standard tuning, so in another tuning a position is
+        scored as the same shape (string, fret) would be in standard.
+        """
+        midi = OPEN_STRING_MIDI[string] + fret
         counts = self.string_counts.get(midi)
         if not counts:
             return 0.0
@@ -177,7 +183,7 @@ def _static_features(fingering: Fingering, h: int, model: FretModel, wide: bool)
     f[3] = 1.0 if wide else 0.0
     if n_open and h > HAND_SPAN + 1:
         f[4] = n_open
-    f[5] = sum(model.neglogp(p.midi, p.string_index) for p in fingering)
+    f[5] = sum(model.neglogp(p.string_index, p.fret) for p in fingering)
     if fretted:
         f[6] = 1.0 if 5 <= h <= 8 else 0.0
         f[7] = 1.0 if 9 <= h <= 12 else 0.0
@@ -214,6 +220,7 @@ def build_lattice(
     model: FretModel,
     max_fret: int = MAX_FRET,
     extra: Sequence[Fingering | None] | None = None,
+    tuning: Tuning = OPEN_STRING_MIDI,
 ) -> list[Layer]:
     """One Layer per frame. extra: a fingering per frame to add if missing (training)."""
     layers: list[Layer] = []
@@ -221,7 +228,7 @@ def build_lattice(
     for k, midis in enumerate(frames):
         prev_hands = sorted({h for _, h in layers[-1].states}) if layers else []
         free = any_hand if not prev_hands or is_rest(silences, k) else prev_hands
-        cands = list(_frame_candidates(midis, max_fret))
+        cands = list(_frame_candidates(midis, max_fret, tuning))
         if extra is not None and extra[k]:
             keys = {_key(c) for c in cands}
             if _key(extra[k]) not in keys:
@@ -293,10 +300,11 @@ def viterbi(
     silences: Sequence[float] | None,
     w: np.ndarray,
     allowed: list[np.ndarray] | None = None,
-) -> list[int]:
-    """Index of the chosen state per frame (-1 for frames with no candidates)."""
+) -> tuple[list[int], float]:
+    """(index of the chosen state per frame, -1 where there are no candidates; summed path cost)."""
     ws, wt = w[:N_STATIC], w[N_STATIC:]
     path = [-1] * len(layers)
+    total_cost = 0.0
     for start, end in _segments(layers):
         def static(k):
             c = layers[k].static @ ws
@@ -313,11 +321,12 @@ def viterbi(
             cost = total[ptr, np.arange(len(layers[k]))] + static(k)
             back.append(ptr)
         idx = int(np.argmin(cost))
+        total_cost += float(cost[idx])
         for k in range(end - 1, start - 1, -1):
             path[k] = idx
             if k > start:
                 idx = int(back[k - start - 1][idx])
-    return path
+    return path, total_cost
 
 
 def path_features(layers: list[Layer], silences, path: list[int]) -> np.ndarray:
@@ -332,22 +341,29 @@ def path_features(layers: list[Layer], silences, path: list[int]) -> np.ndarray:
     return phi
 
 
-def decode_fingerings(
+def decode_with_cost(
     frames: Sequence[Sequence[int]],
     silences: Sequence[float] | None = None,
     model: FretModel | None = None,
     max_fret: int = MAX_FRET,
-) -> list[Fingering]:
-    """Drop-in for fretboard.map_sequence_to_frets, scored by the learned model."""
+    tuning: Tuning = OPEN_STRING_MIDI,
+) -> tuple[list[Fingering], float]:
+    """Like fretboard.map_sequence_with_cost, scored by the model: (fingerings, path cost)."""
     if silences is not None and len(silences) != len(frames):
         raise ValueError(f"got {len(silences)} silences for {len(frames)} frames")
     model = model or load_model()
-    layers = build_lattice(frames, silences, model, max_fret)
-    path = viterbi(layers, silences, model.vector())
-    return [layers[k].states[i][0] if i >= 0 else () for k, i in enumerate(path)]
+    layers = build_lattice(frames, silences, model, max_fret, tuning=tuning)
+    path, cost = viterbi(layers, silences, model.vector())
+    return [layers[k].states[i][0] if i >= 0 else () for k, i in enumerate(path)], cost
+
+
+def decode_fingerings(frames, silences=None, model=None, max_fret=MAX_FRET, tuning=OPEN_STRING_MIDI):
+    """Drop-in for fretboard.map_sequence_to_frets, scored by the model."""
+    return decode_with_cost(frames, silences, model, max_fret, tuning)[0]
 
 
 __all__ = [
     "FEATURES", "DEFAULT_WEIGHTS", "FretModel", "FretPosition", "load_model",
-    "build_lattice", "viterbi", "path_features", "decode_fingerings", "transition_features",
+    "build_lattice", "viterbi", "path_features", "decode_fingerings", "decode_with_cost",
+    "transition_features",
 ]
