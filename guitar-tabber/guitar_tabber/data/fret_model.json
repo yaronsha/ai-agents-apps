@@ -421,11 +421,12 @@
   ],
   "method": "hand-tuned weights, open_up raised 0.6 -> 1.2, plus string-count prior at weight 0.5 (train-fretter --no-guitarset --tabs DIR --epochs 0 --fix prior=0.5 --fix open_up=1.2); notes past fret 24 dropped",
   "benchmark_oracle_tab_f1": {
-   "note": "s05 (open_up 0.6) scores; open_up 1.2 being re-measured"
+   "songs_7": "0.777 -> 0.794 (fingerpick 0.839 -> 0.855)",
+   "guitarset_test": "0.502 -> 0.495 (fingerpick 0.854 -> 0.859)"
   },
   "cv_mean_accuracy_song_tabs": {
-   "handtuned": 0.76446,
-   "handtuned+prior": 0.75804
+   "handtuned": 0.765,
+   "this_model": 0.759
   },
   "date": "2026-12-11"
  }
