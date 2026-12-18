@@ -129,9 +129,10 @@ fun ScheduleDetail(ctx: ShutterContext, a: Automation, onNavigate: (Nav) -> Unit
         busy = true
         try {
           if (disable) {
-            // Turning off stops a live run on its own; stop() first anyway, and don't fail if nothing was running.
-            runCatching { ctx.repo.stop(a) }
-            if (a.isActive) ctx.repo.setActive(a, false)
+            // Stop first, but don't fail if nothing was running. setActive also stops and retries if a run is still live.
+            try { ctx.repo.stop(a) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { }
+            // Always call it: `a` is a snapshot and may be stale, and turning off is idempotent.
+            ctx.repo.setActive(a, false)
           } else {
             ctx.repo.stop(a)
           }
@@ -146,8 +147,13 @@ fun ScheduleDetail(ctx: ShutterContext, a: Automation, onNavigate: (Nav) -> Unit
       onDismissRequest = { confirmStop = false },
       title = { Text("Stop \"${a.name}\"?") },
       text = { Text("The shutter stays where it is now. \"Stop\" ends only today's run; \"Stop and turn off\" also keeps it from running again until you turn it back on.") },
-      confirmButton = { TextButton(onClick = { stop(disable = true) }) { Text("Stop and turn off") } },
-      dismissButton = { TextButton(onClick = { stop(disable = false) }) { Text("Stop") } },
+      confirmButton = {
+        Row {
+          TextButton(onClick = { stop(disable = false) }) { Text("Stop") }
+          TextButton(onClick = { stop(disable = true) }) { Text("Stop and turn off") }
+        }
+      },
+      dismissButton = { TextButton(onClick = { confirmStop = false }) { Text("Cancel") } },
     )
   }
 

@@ -6,6 +6,7 @@ import com.google.home.Structure
 import com.google.home.automation.Automation
 import com.yaronsha.homeauto.model.ShutterSchedule
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 
 private const val TAG = "HomeAuto"
 
@@ -35,6 +36,8 @@ class ShutterRepository(private val structure: Structure, private val store: Spe
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
+      // Still running even after stop(): recreating would leave a duplicate, since the old one can't be deleted either.
+      if (isRunningError(e)) throw e
       Log.w(TAG, "in-place update failed, recreating", e)
       val created = create(devices, schedule)
       runCatching { delete(existing) }.onFailure { Log.w(TAG, "old automation ${existing.id} not deleted", it) }
@@ -62,18 +65,37 @@ class ShutterRepository(private val structure: Structure, private val store: Spe
    * Google Home refuses to change or delete an automation while it's mid-run
    * ("9: Running automation not updatable. First stop ..."). Stop the run, then retry once.
    */
-  private suspend fun <T> stoppingIfRunning(a: Automation, block: suspend () -> T): T =
+  private suspend fun <T> stoppingIfRunning(a: Automation, block: suspend () -> T): T {
     try {
-      block()
+      return block()
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
       if (!isRunningError(e)) throw e
       Log.i(TAG, "${a.id} is running; stopping it before retrying", e)
-      a.stop()
-      block()
     }
+    // The run may have ended on its own in the meantime, so a failed stop() isn't fatal.
+    try { a.stop() } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w(TAG, "stop failed, retrying anyway", e) }
+    // stop() returning doesn't guarantee the server sees it stopped yet: back off briefly.
+    repeat(2) { attempt ->
+      try {
+        return block()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        if (!isRunningError(e)) throw e
+        delay(500L * (attempt + 1))
+      }
+    }
+    return block()
+  }
 }
 
+private val RUNNING_MARKERS = listOf("not updatable", "not deletable", "running automation", "first stop")
+
+/** Matches on message text: HomeException's code isn't something we've verified is exposed. */
 internal fun isRunningError(e: Throwable): Boolean =
-  generateSequence(e) { it.cause }.any { it.message?.contains("not updatable", ignoreCase = true) == true }
+  generateSequence(e) { it.cause }.any { t ->
+    val m = t.message ?: return@any false
+    RUNNING_MARKERS.any { m.contains(it, ignoreCase = true) }
+  }
