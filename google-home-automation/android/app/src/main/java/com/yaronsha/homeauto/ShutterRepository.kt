@@ -25,10 +25,12 @@ class ShutterRepository(private val structure: Structure, private val store: Spe
     val spec = schedule.toSpec()
     val draft = AutomationTranslator(structure, devices).translate(spec)
     val updated = try {
-      existing.update {
-        name = draft.name
-        description = draft.description
-        automationGraph = draft.automationGraph
+      stoppingIfRunning(existing) {
+        existing.update {
+          name = draft.name
+          description = draft.description
+          automationGraph = draft.automationGraph
+        }
       }
     } catch (e: CancellationException) {
       throw e
@@ -42,10 +44,36 @@ class ShutterRepository(private val structure: Structure, private val store: Spe
     return updated
   }
 
-  suspend fun setActive(a: Automation, active: Boolean): Automation = a.update { isActive = active }
+  suspend fun setActive(a: Automation, active: Boolean): Automation =
+    stoppingIfRunning(a) { a.update { isActive = active } }
 
   suspend fun delete(a: Automation) {
-    structure.deleteAutomation(a)
+    stoppingIfRunning(a) { structure.deleteAutomation(a) }
     store.forget(a.id.id)
   }
+
+  /** Stops the current run (shutter stays where it is; the schedule keeps running on its next day). */
+  suspend fun stop(a: Automation) {
+    a.stop()
+    Log.i(TAG, "stopped ${a.id}")
+  }
+
+  /**
+   * Google Home refuses to change or delete an automation while it's mid-run
+   * ("9: Running automation not updatable. First stop ..."). Stop the run, then retry once.
+   */
+  private suspend fun <T> stoppingIfRunning(a: Automation, block: suspend () -> T): T =
+    try {
+      block()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      if (!isRunningError(e)) throw e
+      Log.i(TAG, "${a.id} is running; stopping it before retrying", e)
+      a.stop()
+      block()
+    }
 }
+
+internal fun isRunningError(e: Throwable): Boolean =
+  generateSequence(e) { it.cause }.any { it.message?.contains("not updatable", ignoreCase = true) == true }
