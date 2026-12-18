@@ -52,6 +52,7 @@ fun ScheduleDetail(ctx: ShutterContext, a: Automation, onNavigate: (Nav) -> Unit
   val context = androidx.compose.ui.platform.LocalContext.current
   val scope = rememberCoroutineScope()
   var confirmDelete by remember { mutableStateOf(false) }
+  var confirmStop by remember { mutableStateOf(false) }
   var busy by remember { mutableStateOf(false) }
 
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
@@ -109,11 +110,51 @@ fun ScheduleDetail(ctx: ShutterContext, a: Automation, onNavigate: (Nav) -> Unit
       }
     }
     OutlinedButton(
+      onClick = { confirmStop = true },
+      enabled = !busy,
+      modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+    ) { Text("Stop now") }
+    OutlinedButton(
       onClick = { confirmDelete = true },
       enabled = !busy,
       colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
       modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
     ) { Text("Delete") }
+  }
+
+  if (confirmStop) {
+    fun stop(disable: Boolean) {
+      confirmStop = false
+      scope.launch {
+        busy = true
+        try {
+          if (disable) {
+            // Stop first, but don't fail if nothing was running. setActive also stops and retries if a run is still live.
+            try { ctx.repo.stop(a) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { }
+            // Always call it: `a` is a snapshot and may be stale, and turning off is idempotent.
+            ctx.repo.setActive(a, false)
+          } else {
+            ctx.repo.stop(a)
+          }
+          android.widget.Toast.makeText(context, if (disable) "Stopped and turned off" else "Stopped", android.widget.Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+          MainActivity.showError(TAG, "Couldn't stop: ${e.message}")
+        }
+        busy = false
+      }
+    }
+    AlertDialog(
+      onDismissRequest = { confirmStop = false },
+      title = { Text("Stop \"${a.name}\"?") },
+      text = { Text("The shutter stays where it is now. \"Stop\" ends only today's run; \"Stop and turn off\" also keeps it from running again until you turn it back on.") },
+      confirmButton = {
+        Row {
+          TextButton(onClick = { stop(disable = false) }) { Text("Stop") }
+          TextButton(onClick = { stop(disable = true) }) { Text("Stop and turn off") }
+        }
+      },
+      dismissButton = { TextButton(onClick = { confirmStop = false }) { Text("Cancel") } },
+    )
   }
 
   if (confirmDelete) {
