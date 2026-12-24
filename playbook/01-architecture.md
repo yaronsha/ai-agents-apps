@@ -43,8 +43,9 @@ source is optional and capped per day.
 
 ## Alert timing rules (worth keeping)
 
-- Weather alerts go out the evening before and 2 hours before the stop. Quakes, advisory changes,
-  urgent news and flight changes go out at once.
+- Weather alerts are in the 20:00 briefing the evening before, and push 2 hours before the stop
+  (dropped if quiet hours would delay it past the day's first departure). There is no separate
+  evening push. Quakes, advisory changes, urgent news and flight changes push at once.
 - Quiet hours 22:00 to 06:00 local time; non-urgent pushes wait for the morning.
 - A briefing about tomorrow at 20:00.
 - Each alert id is pushed once. A push more than 2 hours late is dropped, not sent stale.

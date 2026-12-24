@@ -40,7 +40,7 @@ with a day-by-day plan and an expenses table. The conversion that worked:
    dates in the itinerary and the expenses table disagreed, a festival's main night was a day before
    the planned visit, and the return flight number was missing.
 
-The itinerary changes. It was re-synced from Drive three times (PRs 38, 63). A re-sync is its own
+The itinerary changes. It was re-synced from Drive five times (PRs 38, 63, 78, 82, 85). A re-sync is its own
 PR: diff the new document against `itinerary.ts`, update ids only where the place itself changed
 (alert ids and sent-push records depend on stop ids), and list what moved in the PR. A Drive
 download right after an edit can briefly return an empty document; download again a few minutes later.
@@ -73,7 +73,7 @@ lantern festival venue). The check that worked (PR 27):
 - `shared/src/places.ts`: for each stop, the local-script name (to show a driver), a one-line teaser
   under the stop in the timeline, two or three sentences about the place, and practical tips. Written
   in advance and bundled, so it works with no signal in the mountains.
-- Place facts (PR 65, open at the time of writing): opening hours, opening days, entry fee, cash
+- Place facts (PR 65, `shared/src/place-facts.ts`): opening hours, opening days, entry fee, cash
   only or card/QR, each with its source and the date it was checked, shown in the stop's sheet as
   "know before you go". The worker re-checks today's and tomorrow's stops on the web twice a day,
   and every stop weekly before the trip, and raises an alert when a place is closed or changed.

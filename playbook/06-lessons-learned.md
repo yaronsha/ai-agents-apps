@@ -74,8 +74,9 @@ Traps the Thailand app hit once. Each one cost a deploy, a day, or a broken feat
 - **Lock the cron run** (a KV key with a short TTL) so two runs never overlap and double-push.
 - **Count every paid route in the daily caps**, including user-triggered ones like "re-plan for me".
 - **Validate every API input** (dates, JSON bodies) and answer 400, not 500.
-- **Make the alert text generic.** The flight-cancel text named one airline and one connection
-  city for every flight; keep such details in the private trip data.
+- **Make the alert text generic.** The flight-cancel and delay texts name one airline and one
+  connection city for every flight (still true in the Thailand code, see
+  [07-porting-checklist.md](07-porting-checklist.md)); keep such details in the private trip data.
 
 ## The app
 

@@ -42,7 +42,7 @@ The whole app assumes one fixed offset, UTC+7, no daylight saving.
 
 | Where | What |
 | --- | --- |
-| `shared/src/itinerary.ts` | The whole plan. Replace. |
+| `shared/src/itinerary.ts` | The whole plan, including Plan B lines that name the airline. Replace. |
 | `shared/src/places.ts` | Place texts and Thai-script names. Replace. |
 | `shared/src/place-facts.ts` (PR 65) | Hours, fees, cash per stop. Replace. |
 | `shared/src/emergency.ts` | Thai emergency numbers, Israeli MFA situation room, embassy URL, hospitals, Thai phrases. Replace all. |
