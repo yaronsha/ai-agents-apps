@@ -1,0 +1,1530 @@
+/* Layout: a phone-shaped column. App header, day strip, one scrolling screen, tab bar at the bottom.
+   On a computer (see "Computer" at the end): side menu, the plan in the middle, the map always open beside it.
+   Palette: cool mountain-air neutrals with a gentian-blue accent; status colours stay separate. */
+:root {
+  --bg: #e9eff5;
+  --surface: #ffffff;
+  --surface-2: #f2f6fa;
+  --ink: #14283b;
+  --muted: #566a7d;
+  --line: #d0dce7;
+  --accent: #1c5d9f;
+  --accent-soft: #d9e8f7;
+  --accent-ink: #ffffff;
+  --ok: #276b43;
+  --ok-soft: #ddf1e5;
+  --warn: #94530b;
+  --warn-soft: #fbebd7;
+  --bad: #b02e24;
+  --bad-soft: #f8dedb;
+  /* Solid red under white text (SOS button, alert count); stays dark enough in both themes. */
+  --alarm: #b02e24;
+  /* Bright status badges on the day strip; text-grade --warn/--bad are too dark at this size. */
+  --flag-yellow: #f2a516;
+  /* The bright yellow alone is too faint on the light page (1.8:1); a dark rim carries the contrast. */
+  --flag-yellow-edge: #8a5a00;
+  --flag-red: #e0362c;
+  /* Map pins: the white edge sets them off the light tiles; the warning ring matches the day strip. */
+  --pin-edge: #ffffff;
+  --pin-warn: var(--flag-yellow);
+  --pin-bg: var(--surface);
+  --pin-line: var(--muted);
+  --pin-ink: var(--ink);
+  --pin-hospital: var(--bad);
+  --shadow: 0 6px 24px rgb(20 40 59 / 0.14);
+  --f-display: "Secular One", "Assistant", system-ui, sans-serif;
+  --f-body: "Assistant", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  --tabbar-h: 60px;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1620;
+    --surface: #162230;
+    --surface-2: #1c2b3b;
+    --ink: #e4ecf4;
+    --muted: #9aaec1;
+    --line: #2a3b4d;
+    --accent: #7fb6f2;
+    --accent-soft: #1b3450;
+    --accent-ink: #07121e;
+    --ok: #5cc48a;
+    --ok-soft: #173528;
+    --warn: #f0a54a;
+    --warn-soft: #3a2b17;
+    --bad: #f07368;
+    --bad-soft: #3d1d1a;
+    --alarm: #b3352b;
+    --flag-yellow: #f5b43a;
+    --flag-yellow-edge: transparent;
+    --flag-red: #ff5a4e;
+    --pin-edge: #0e1620;
+    --pin-bg: var(--surface-2);
+    --shadow: 0 6px 24px rgb(0 0 0 / 0.45);
+    color-scheme: dark;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--f-body);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-tap-highlight-color: transparent;
+}
+
+a {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+/* Press feedback: a slight shrink while the finger is down. */
+@media (prefers-reduced-motion: no-preference) {
+  button {
+    transition: transform 100ms ease-out;
+  }
+  button:not(:disabled):active {
+    transform: scale(0.97);
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+.icon {
+  flex: none;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Shell */
+.shell {
+  height: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  padding-top: env(safe-area-inset-top);
+}
+
+.app-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px 6px;
+}
+.app-title {
+  font-family: var(--f-display);
+  font-size: 22px;
+  line-height: 1.1;
+}
+.app-sub {
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.phase {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 3px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.screen {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 16px 24px;
+}
+.screen-map {
+  padding: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+/* Bottom tab bar */
+.tabbar {
+  flex: none;
+  display: flex;
+  min-height: var(--tabbar-h);
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+.tabbar button {
+  flex: 1;
+  border: 0;
+  background: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.tabbar button.active {
+  color: var(--accent);
+  font-weight: 700;
+}
+.tab-icon {
+  position: relative;
+  display: grid;
+}
+.count {
+  position: absolute;
+  top: -5px;
+  inset-inline-end: -12px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--alarm);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Day strip: one-line pills ("א׳ 22"), the month named once where it starts */
+.daypicker {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 8px 16px 10px;
+  scrollbar-width: none;
+}
+.daypicker::-webkit-scrollbar {
+  display: none;
+}
+.month {
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.month.next {
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid var(--line);
+}
+.day {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 14px;
+  line-height: 1.2;
+}
+/* The pill is about 31px tall; this stretches the tap area to 44px into the strip's padding. */
+.day::after {
+  content: "";
+  position: absolute;
+  inset: -7px -4px;
+}
+.day .wd {
+  font-size: 12px;
+  color: var(--muted);
+}
+.day b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.day[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+.day[aria-pressed="true"] .wd {
+  color: inherit;
+  opacity: 0.75;
+}
+/* A badge on the corner, ringed in the page colour so it never merges with the pill's edge. */
+.flag {
+  position: absolute;
+  top: -3px;
+  inset-inline-start: -1px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.flag.yellow {
+  background: var(--flag-yellow);
+  box-shadow: inset 0 0 0 1.5px var(--flag-yellow-edge), 0 0 0 2px var(--bg);
+}
+.flag.red {
+  background: var(--flag-red);
+}
+
+/* Day heading */
+.day-head {
+  margin: 6px 0 14px;
+}
+.day-head h1 {
+  margin: 0;
+  font-family: var(--f-display);
+  font-weight: 400;
+  font-size: 26px;
+  line-height: 1.2;
+}
+.eyebrow,
+.muted {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* Day status */
+.statusbar {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  border: 0;
+  text-align: start;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.status-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.status-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.statusbar.green {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.statusbar.yellow {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.statusbar.red {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+.statusbar > span:last-child {
+  font-size: 14px;
+}
+.offline {
+  display: block;
+  width: 100%;
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: start;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* Timeline: a rail with a dot per stop, a car marker per drive */
+.section-title {
+  margin: 24px 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+/* A section title with a small action at the end of the row */
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 24px 0 8px;
+}
+.section-head .section-title {
+  margin: 0;
+}
+.section-head .btn {
+  min-height: 44px;
+}
+.timeline {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+}
+.tl-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  gap: 14px;
+  padding: 0 0 16px;
+}
+.tl-row::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 61px;
+  top: 8px;
+  bottom: -8px;
+  width: 2px;
+  background: var(--line);
+}
+.tl-row:last-child::before {
+  display: none;
+}
+.tl-row::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 57px;
+  top: 6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2px solid var(--accent);
+}
+.tl-row.drive::after {
+  border-color: var(--line);
+  background: var(--bg);
+}
+.tl-body {
+  min-width: 0;
+  padding-inline-start: 16px;
+}
+.drive .tl-body {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.time,
+.time-inline {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--ink);
+}
+.drive .time {
+  color: var(--muted);
+  font-weight: 600;
+}
+.stop-name {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: start;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+/* A taller hit area than the text, without pushing the rows apart. */
+.stop-name::after {
+  content: "";
+  position: absolute;
+  inset: -12px -8px;
+}
+.stop-name .icon {
+  flex: none;
+  color: var(--muted);
+}
+.stop-teaser {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* An evening reminder reads like a drive row, but its text is what to do, so it keeps the ink colour. */
+.tl-row.reminder .tl-body {
+  align-items: flex-start;
+  color: var(--ink);
+  line-height: 1.4;
+}
+.tl-row.reminder .icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--muted);
+}
+.tl-row.stay::after {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+.tl-row.stay .tl-body {
+  color: var(--ink);
+}
+.tl-row.stay .stop-name {
+  font-weight: 600;
+  min-width: 0;
+}
+.tl-row.stay .stop-name > span {
+  text-decoration: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tl-row.stay .time {
+  font-size: 14px;
+}
+.planb-cta {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 8px;
+  padding: 11px 16px;
+  border-radius: 14px;
+  border: 1.5px solid var(--warn);
+  background: var(--surface);
+  color: var(--warn);
+  font: inherit;
+  font-weight: 700;
+}
+.planb-cta.red {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+button.link.planb-link {
+  min-height: 44px;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding-top: 0;
+}
+
+/* Bottom sheet (<dialog>) for a place or Plan B */
+dialog.sheet {
+  position: fixed;
+  inset: auto 0 0;
+  width: 100%;
+  max-width: 560px;
+  max-height: 88dvh;
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 20px 20px 0 0;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 -8px 32px rgb(0 0 0 / 0.22);
+  display: flex;
+  flex-direction: column;
+  animation: sheet-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+dialog.sheet:not([open]) {
+  display: none;
+}
+dialog.sheet::backdrop {
+  background: rgb(10 20 18 / 0.42);
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+}
+.sheet-grab {
+  flex: none;
+  width: 40px;
+  height: 5px;
+  margin: 8px auto 4px;
+  border-radius: 3px;
+  background: var(--line);
+}
+.sheet-close {
+  position: absolute;
+  top: 10px;
+  inset-inline-end: 12px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 18px 16px;
+}
+.sheet-body h2 {
+  font-family: var(--f-display);
+  font-size: 24px;
+  line-height: 1.15;
+  margin: 0;
+  padding-inline-end: 48px;
+}
+.sheet-body h3 {
+  font-size: 15px;
+  margin: 18px 0 6px;
+}
+.sheet-body ul {
+  margin: 0;
+  padding-inline-start: 20px;
+  line-height: 1.5;
+}
+.sheet-alt {
+  margin: 3px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.sheet-lede {
+  font-size: 16px;
+  line-height: 1.5;
+  margin: 12px 0;
+}
+.sheet-plan {
+  margin: 12px 0 0;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.sheet-plan strong {
+  color: var(--accent);
+}
+.sheet-reminder {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.sheet-facts {
+  margin: 0 0 8px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.sheet-facts div {
+  display: grid;
+  grid-template-columns: 4.5em 1fr;
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+}
+.sheet-facts dt {
+  color: var(--muted);
+}
+.sheet-facts dd {
+  margin: 0;
+}
+.sheet-source {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sheet-option {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  line-height: 1.45;
+}
+.sheet-option strong {
+  display: block;
+  margin-bottom: 2px;
+}
+.sheet-actions {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  padding: 10px 18px calc(16px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+}
+.sheet-actions .btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 46px;
+  font-size: 15px;
+  font-weight: 700;
+}
+a.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.stop-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: 14px;
+  margin-top: 2px;
+}
+/* A taller tap area (about 42px) for the short text link, without pushing the row apart. It wins
+   over the stop names' own enlarged areas where they meet, but never covers a name's text. */
+.nav-link {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px 18px;
+  margin: -2px -6px -18px;
+  text-decoration: none;
+}
+.forecast {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.forecast.wet {
+  color: var(--warn);
+  font-weight: 700;
+}
+.note {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+/* Cards */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 14px 16px;
+  margin: 12px 0;
+}
+.card h2 {
+  font-size: 16px;
+  margin: 0 0 8px;
+}
+.card p {
+  margin: 6px 0;
+}
+.card ul {
+  margin: 6px 0 0;
+  padding-inline-start: 20px;
+}
+details.card summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+.card.lodging {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+}
+.card.lodging > div {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+}
+.card.lodging h2 {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.card.lodging p {
+  margin: 0;
+  font-weight: 700;
+}
+
+/* Pills and status tiles */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.pill i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.pill svg.sev {
+  flex: none;
+  margin-inline-start: -2px;
+}
+.pill.ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.pill.warning {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.pill.urgent {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+.status-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.tile.warning {
+  border-color: var(--warn);
+}
+.tile.urgent {
+  border-color: var(--bad);
+  box-shadow: 0 0 0 1px var(--bad);
+}
+.tile-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.tile-name .icon {
+  color: var(--muted);
+}
+.tile-text {
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+/* Alerts: neutral card, severity carried by a stripe and a pill */
+.alert {
+  position: relative;
+  overflow: hidden;
+  margin: 10px 0;
+  padding: 12px 16px;
+  padding-inline-start: 20px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.alert::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 5px;
+  background: var(--line);
+}
+.alert.urgent::before {
+  background: var(--bad);
+}
+.alert.warning::before {
+  background: var(--warn);
+}
+.alert h3 {
+  margin: 6px 0 2px;
+  font-size: 16px;
+  line-height: 1.3;
+}
+.alert p {
+  margin: 0 0 4px;
+}
+.alert-top {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.alert-top .muted {
+  font-size: 13px;
+}
+.empty {
+  color: var(--muted);
+}
+
+/* Forms and buttons */
+.form label {
+  display: block;
+  margin-bottom: 10px;
+  font-size: 14px;
+  color: var(--muted);
+}
+input,
+textarea {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+}
+.card button,
+.row button,
+.btn {
+  padding: 9px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 14px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.card button {
+  margin-top: 8px;
+}
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+button:disabled {
+  opacity: 0.6;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+button.link {
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+  padding: 12px 0;
+}
+.plan {
+  white-space: pre-wrap;
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.error {
+  color: var(--bad);
+}
+.toast {
+  position: fixed;
+  inset: auto 16px calc(var(--tabbar-h) + 12px + env(safe-area-inset-bottom)) 16px;
+  max-width: 608px;
+  margin: 0 auto;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--bg);
+  z-index: 1001;
+}
+
+/* Emergency */
+.sos-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--alarm);
+  color: #fff;
+  text-decoration: none;
+}
+.sos-main > span:first-child {
+  display: flex;
+  flex-direction: column;
+}
+.sos-main .pill {
+  align-self: flex-start;
+}
+.sos-label {
+  font-size: 14px;
+  font-weight: 600;
+  opacity: 0.9;
+}
+.sos-main strong {
+  font-family: var(--f-display);
+  font-weight: 400;
+  font-size: 34px;
+  line-height: 1.1;
+  text-align: end;
+}
+.call {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.2);
+  font-weight: 700;
+}
+.card.list {
+  padding-block: 4px;
+}
+.list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-weight: 400;
+  text-decoration: none;
+}
+.list-row:last-child {
+  border-bottom: 0;
+}
+.list-row > span:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.list-row .num {
+  font-family: var(--f-display);
+  font-size: 20px;
+  color: var(--bad);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.hosp {
+  flex-direction: column;
+  align-items: flex-start !important;
+  gap: 0 !important;
+}
+.hosp bdi {
+  font-weight: 600;
+}
+.hosp .muted {
+  font-size: 13px;
+}
+.list-row .actions {
+  display: flex;
+  gap: 8px;
+}
+.phrase {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.phrase:last-child {
+  border-bottom: 0;
+}
+.phrase .local {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 18px;
+}
+.phrase .local .muted {
+  flex: none;
+  font-size: 13px;
+  align-self: center;
+}
+
+/* Map: full-bleed under the day strip, tools on top, the day card at the bottom */
+.map-screen {
+  position: absolute;
+  inset: 0;
+}
+.map {
+  position: absolute;
+  inset: 0;
+  background: var(--surface-2);
+}
+.map-tools {
+  position: absolute;
+  top: 10px;
+  inset-inline-start: 10px;
+  z-index: 500;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.map-tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 0;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  font-weight: 600;
+}
+.map-tools button.on {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.map-sheet {
+  position: absolute;
+  inset-inline: 10px;
+  bottom: 26px; /* clear of the map attribution */
+  z-index: 500;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.sheet-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+.sheet-title {
+  min-width: 0;
+}
+.sheet-title .eyebrow {
+  font-size: 13px;
+}
+.map-sheet h2 {
+  margin: 0;
+  font-family: var(--f-display);
+  font-weight: 400;
+  font-size: 19px;
+  line-height: 1.25;
+}
+.sheet-temp {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.sheet-temp strong {
+  font-family: var(--f-display);
+  font-weight: 400;
+  font-size: 24px;
+  color: var(--ink);
+}
+.sheet-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--muted);
+}
+button.sheet-chips {
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 0;
+  text-align: start;
+}
+.sheet-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+.pin {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: var(--c);
+  border: 2px solid var(--pin-edge);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+}
+.pin.warn {
+  outline: 3px solid var(--pin-warn);
+}
+.pin-hotel,
+.pin-hospital {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  background: var(--pin-bg);
+  border: 1px solid var(--pin-line);
+  font-size: 13px;
+  color: var(--pin-ink);
+}
+.pin-hospital {
+  color: var(--pin-hospital);
+}
+.leaflet-container {
+  font-family: var(--f-body);
+}
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.leaflet-popup-content-wrapper {
+  border: 1px solid var(--line);
+}
+.leaflet-popup-content {
+  direction: rtl;
+  text-align: right;
+}
+.leaflet-popup-content a {
+  color: var(--accent);
+  font-weight: 700;
+}
+.leaflet-container a.leaflet-popup-close-button {
+  color: var(--muted);
+}
+.leaflet-container a.leaflet-popup-close-button:hover,
+.leaflet-container a.leaflet-popup-close-button:focus {
+  color: var(--ink);
+}
+.popup-more {
+  min-height: 44px;
+  margin-top: 2px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 700;
+}
+.leaflet-bar a {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line);
+}
+.leaflet-bar a.leaflet-disabled {
+  background: var(--surface-2);
+  color: var(--muted);
+}
+@media (prefers-color-scheme: dark) {
+  /* The map tiles have no dark style here; dim and invert the tiles so the map does not glare at night. */
+  .leaflet-tile-pane {
+    filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.sheet {
+    animation: none;
+  }
+  * {
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Home-screen push opt-in */
+.card.push-prompt {
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+.card.push-prompt h2 {
+  font-size: 15px;
+}
+
+/* Settings: what the app checks */
+.card ul.sources {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.sources li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.sources .name {
+  flex: 1;
+  min-width: 0;
+}
+.sources .name .note {
+  display: block;
+  margin-top: 0;
+  overflow-wrap: anywhere;
+}
+.sources .when {
+  color: var(--muted);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.sources .dot {
+  flex: none;
+  align-self: flex-start;
+  width: 8px;
+  height: 8px;
+  margin-top: 0.6em;
+  border-radius: 50%;
+  background: var(--line);
+}
+.sources .dot.ok {
+  background: var(--ok);
+}
+.sources .dot.bad {
+  background: var(--bad);
+}
+
+/* Computer: side menu, the day strip across the top, the plan (or another screen) in a column and the
+   map always open beside it. The breakpoint matches DESKTOP in App.tsx. Phones never get here. */
+.shell.desktop {
+  --tabbar-h: 0px;
+  max-width: none;
+  display: grid;
+  grid-template-columns: 220px minmax(420px, 500px) 1fr;
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "side strip strip"
+    "side main map";
+}
+.shell.desktop.no-strip {
+  grid-template-areas:
+    "side main map"
+    "side main map";
+}
+.desktop .side {
+  grid-area: side;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 18px 12px;
+  background: var(--surface);
+  border-inline-end: 1px solid var(--line);
+}
+.desktop .app-head {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 14px 0;
+}
+.sidenav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sidenav button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--muted);
+  font-size: 15px;
+  text-align: start;
+}
+.sidenav button:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.sidenav button.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+}
+/* The count sits at the row's far end instead of on the icon. */
+.sidenav .tab-icon {
+  display: contents;
+}
+.sidenav .count {
+  position: static;
+  order: 1;
+  margin-inline-start: auto;
+}
+.desktop .daypicker {
+  grid-area: strip;
+  padding: 18px 24px 10px;
+}
+.desktop .day:hover {
+  border-color: var(--muted);
+}
+.desktop .screen {
+  grid-area: main;
+  padding: 12px 24px 32px;
+}
+.dock-map {
+  grid-area: map;
+  min-width: 0;
+  min-height: 0;
+  margin: 12px 0 20px 20px;
+  position: relative;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+  background: var(--surface-2);
+}
+.no-strip .dock-map {
+  margin-top: 20px;
+}
+/* Place cards and Plan B open as a centred card rather than a sheet from the bottom edge. */
+.desktop dialog.sheet {
+  inset: 0;
+  margin: auto;
+  height: fit-content;
+  max-height: min(80dvh, 760px);
+  border-radius: 20px;
+}
+.desktop .sheet-grab {
+  visibility: hidden;
+}
+.desktop .toast {
+  inset: auto auto 24px 24px;
+  max-width: 420px;
+}
+
+/* Restaurants and options from the plan document, suggested beside the plan */
+.pick-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 4px;
+  margin-inline-end: 8px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+}
+.pick-badge .icon {
+  fill: currentColor;
+}
+.tl-row.pick::after {
+  border: 0;
+  background: var(--accent);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m12 3 2.7 5.8 6.3.8-4.6 4.3 1.2 6.2L12 17l-5.6 3.1 1.2-6.2L3 9.6l6.3-.8z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m12 3 2.7 5.8 6.3.8-4.6 4.3 1.2 6.2L12 17l-5.6 3.1 1.2-6.2L3 9.6l6.3-.8z'/%3E%3C/svg%3E") center / contain no-repeat;
+  width: 14px;
+  height: 14px;
+  inset-inline-start: 55px;
+  top: 4px;
+}
+.pick-card {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.pick-card .stop-teaser {
+  white-space: normal;
+}
+.pick-card .stop-meta {
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 13px;
+}
+.pick-tip {
+  margin: 4px 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.pick-warn {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--accent);
+}
+.map-tools button.pick .icon {
+  color: var(--accent);
+}
+.map-tools button.pick.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.map-tools button.pick.on .icon {
+  fill: currentColor;
+}
+.pin-pick {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 13px;
+  box-shadow: 0 0 0 2px var(--surface), var(--shadow);
+}
+
+/* Bookings and checks to make before the trip, on the first screen until the trip starts */
+.pre-trip ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.pre-trip li {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+}
+.pre-trip li:first-child {
+  border-top: 0;
+}
+.pre-trip li.past {
+  color: var(--muted);
+}

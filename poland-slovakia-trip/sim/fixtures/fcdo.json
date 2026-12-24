@@ -1,0 +1,22 @@
+{
+ "poland": {
+  "base_path": "/foreign-travel-advice/poland",
+  "document_type": "travel_advice",
+  "locale": "en",
+  "title": "Poland travel advice",
+  "public_updated_at": "2026-12-18T16:26:16+00:00",
+  "details": {
+   "change_description": "Updated information about EES EU-Schengen entry requirements ('Entry requirements' page)."
+  }
+ },
+ "slovakia": {
+  "base_path": "/foreign-travel-advice/slovakia",
+  "document_type": "travel_advice",
+  "locale": "en",
+  "title": "Slovakia travel advice",
+  "public_updated_at": "2026-08-28T14:01:26+01:00",
+  "details": {
+   "change_description": "Editorial changes."
+  }
+ }
+}

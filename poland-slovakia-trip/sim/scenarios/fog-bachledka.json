@@ -1,0 +1,55 @@
+{
+  "name": "ערפל על שביל הצמרות בבחלדקה",
+  "description": "The plan swaps the treetop walk for Belianska Cave in fog. At 15:00 the day before, the forecast turns to fog over Bachledka for the whole visit. Expect the warning the same afternoon, a line in the 20:00 briefing, one push at 08:30 (an hour before leaving Zakopane), and a yellow day.",
+  "start": "2027-05-25T14:00",
+  "end": "2027-05-26T11:00",
+  "events": [
+    {
+      "at": "2027-05-25T15:00",
+      "weather": {
+        "stops": [
+          "bachledka"
+        ],
+        "from": "2027-05-26T08:00",
+        "to": "2027-05-26T14:00",
+        "preset": "fog"
+      },
+      "note": "Fog forecast at Bachledka, 08:00-14:00"
+    }
+  ],
+  "expect": [
+    {
+      "noAlert": "fog:",
+      "before": "2027-05-25T15:00"
+    },
+    {
+      "alert": "fog:bachledka",
+      "by": "2027-05-25T16:00",
+      "severity": "warning"
+    },
+    {
+      "push": "מחר: מעבר לסלובקיה",
+      "after": "2027-05-25T20:00",
+      "before": "2027-05-25T20:00"
+    },
+    {
+      "push": "ערפל או עננות נמוכה",
+      "after": "2027-05-26T08:30",
+      "before": "2027-05-26T08:30"
+    },
+    {
+      "noAlert": "fog:strbske-lake"
+    },
+    {
+      "day": "2027-05-26",
+      "status": "yellow"
+    },
+    {
+      "maxPushes": 4
+    }
+  ],
+  "screen": [
+    "ערפל או עננות נמוכה",
+    "מערת בליאנסקה"
+  ]
+}
