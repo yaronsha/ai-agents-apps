@@ -19,6 +19,14 @@ the source, or drop it. Write the answers in a short brainstorm document with co
 | AI web search (PR 65) | Closures and changes at each stop | n/a | Paid, capped at 8 a day | Keep. Most attractions have no official site, only Facebook, which cannot be read automatically. National park and local news sites are what actually report closures. |
 | CARTO Voyager map tiles via Pages Function | English place names on the map | Global | Free tier, needs a key | Keep. OSM's default tiles show names in the local script. |
 
+## Added for Italy (Palermo app)
+
+| Source | Used for | Coverage | Cost | For a new country |
+| --- | --- | --- | --- | --- |
+| [MeteoAlarm](https://meteoalarm.org) JSON feeds | Official yellow, orange and red warnings by region | Most of Europe | Free, no key | Change the country slug and the region names in `palermo-trip/worker/src/sources/meteoalarm.ts`. |
+| [Ministry of Transport strike list](https://scioperi.mit.gov.it) | Train, city transport, air and general strikes, announced at least 10 days ahead | Italy | Free | Look for the same in other countries where strikes are common (France, Greece). Bundle the strikes already known (`KNOWN_STRIKES`). |
+| Bing News RSS in the local language, plus one local paper's RSS | News on the route | Global | Free (the model is paid) | Replaced GDELT. Filter a busy local feed by keywords before the model sees it. |
+
 ## Questions to answer per country
 
 - **Time zone and daylight saving.** Thailand is UTC+7 with no DST, and the code assumes a fixed

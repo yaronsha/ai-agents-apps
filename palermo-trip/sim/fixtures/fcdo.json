@@ -1,0 +1,12 @@
+{
+ "base_path": "/foreign-travel-advice/italy",
+ "content_id": "6d4b4a5a-8d4e-4a52-8d50-0d6f5c0e0a01",
+ "document_type": "travel_advice",
+ "locale": "en",
+ "title": "Italy travel advice",
+ "description": "FCDO travel advice for Italy. Includes safety and security, insurance, entry requirements and legal differences.",
+ "public_updated_at": "2026-11-18T10:12:00.000+00:00",
+ "details": {
+  "change_description": "Latest update: information on ski safety ('Safety and security' section)."
+ }
+}

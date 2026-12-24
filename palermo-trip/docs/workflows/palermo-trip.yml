@@ -1,0 +1,76 @@
+name: palermo-trip
+
+# Checks every pull request, and deploys main to Cloudflare after the same checks pass.
+# The checks are offline: no real data source and no paid API is called.
+on:
+  pull_request:
+    paths: ["palermo-trip/**", ".github/workflows/palermo-trip.yml"]
+  push:
+    branches: [main]
+    paths: ["palermo-trip/**", ".github/workflows/palermo-trip.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: palermo-trip
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: palermo-trip/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run lint
+      - run: npx playwright install --with-deps chromium
+        working-directory: palermo-trip/sim
+      - run: npm run sim -- --browser
+
+  deploy:
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: palermo-trip-deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: palermo-trip/package-lock.json
+      # The hotel and the flights are not in git. Stop rather than deploy the example ones.
+      - name: Write the private trip file
+        env:
+          TRIP: ${{ secrets.PALERMO_TRIP_PRIVATE_JSON }}
+        run: |
+          if [ -z "$TRIP" ]; then
+            echo "::error::Repository secret PALERMO_TRIP_PRIVATE_JSON is not set"
+            exit 1
+          fi
+          printf '%s' "$TRIP" > shared/src/trip-private.json
+          node -e 'JSON.parse(require("fs").readFileSync("shared/src/trip-private.json", "utf8"))'
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build -w app
+      - run: node scripts/deploy.mjs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          APP_TOKEN: ${{ secrets.PALERMO_APP_TOKEN }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GOOGLE_MAPS_KEY: ${{ secrets.GOOGLE_MAPS_KEY }}
+          RAPIDAPI_KEY: ${{ secrets.RAPIDAPI_KEY }}

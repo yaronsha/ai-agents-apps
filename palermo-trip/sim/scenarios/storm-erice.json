@@ -1,0 +1,26 @@
+{
+  "name": "סערה באריצ'ה ביום הסיור",
+  "description": "Friday morning to Saturday noon. On Friday at 11:00 the forecast for Saturday turns to a gale in Erice and at the salt pans, and at 15:10 an orange official wind warning covers western Sicily. A warning for the island's east must be ignored. Expect the warning on the phone the same afternoon, both windy stops in the 20:00 briefing, a push before each windy stop, and a red Saturday.",
+  "start": "2027-01-29T08:00",
+  "end": "2027-01-30T12:30",
+  "events": [
+    {"at": "2027-01-29T11:00", "weather": {"stops": ["erice", "salt-pans"], "from": "2027-01-30T09:00", "to": "2027-01-30T18:00", "preset": "gale"}},
+    {"at": "2027-01-29T13:05", "official": {"event": "Red Rain Warning", "level": "red", "area": "Sicilia Nord-Orientale", "from": "2027-01-30T00:00", "to": "2027-01-31T00:00"}, "note": "A red warning for the other end of Sicily (should be ignored)"},
+    {"at": "2027-01-29T15:10", "official": {"event": "Orange Wind Warning", "level": "orange", "area": "Sicilia Occidentale", "from": "2027-01-30T06:00", "to": "2027-01-31T00:00"}}
+  ],
+  "expect": [
+    {"noAlert": "wind:", "before": "2027-01-29T11:00"},
+    {"alert": "wind:erice", "by": "2027-01-29T12:00", "severity": "warning"},
+    {"alert": "wind:salt-pans", "by": "2027-01-29T12:00"},
+    {"noAlert": "wind:segesta"},
+    {"noAlert": "official:rain"},
+    {"alert": "official:wind:2027-01-30:orange", "by": "2027-01-29T16:00", "severity": "urgent"},
+    {"push": "אזהרה כתומה", "after": "2027-01-29T15:10", "before": "2027-01-29T16:15"},
+    {"push": "מחר: סיור", "after": "2027-01-29T20:00", "before": "2027-01-29T20:00"},
+    {"push": "רוח חזקה באריצ'ה", "after": "2027-01-30T09:30", "before": "2027-01-30T10:00"},
+    {"noAlert": "official:wind:2027-01-31"},
+    {"day": "2027-01-30", "status": "red"},
+    {"maxPushes": 9}
+  ],
+  "screen": ["רוח חזקה באריצ'ה", "אזהרה כתומה רשמית"]
+}

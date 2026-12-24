@@ -20,6 +20,8 @@ can reach) or **Claude** (can be done from a session with the right token). The 
 ## 1. Worker
 
 - [ ] **Claude:** create the KV namespace and put its id in `worker/wrangler.toml`.
+- **Shortcut:** `palermo-trip/scripts/deploy.mjs` does the KV namespace, the push keys, the worker
+  secrets and the Pages project by itself on the first deploy. Copy it, and most of this file is done.
 - [ ] **Claude:** `npm run vapid`; the public key goes in `wrangler.toml`, the private JWK becomes a
       secret. The public key must be on `main` before any deploy from `main`, or push breaks.
 - [ ] **Claude or owner:** worker secrets, always as type **Secret**, never Text (a deploy deletes
