@@ -45,7 +45,7 @@ Every paid source is optional; without its key the app simply skips it. Daily ca
 
 This repository is public, so hotel names and flight numbers are not committed. They live in `shared/src/trip-private.json`, which is git-ignored. `npm install` copies `trip-private.example.json` to it if it is missing; replace it with your real file. Set `number` on each flight to turn on flight tracking.
 
-Only the worker bundles this file (through `@trip/shared/private`). The app is built from the itinerary alone and fetches hotels and flights from `GET /api/trip-private`, which, like `/api/state`, needs a signed-in allowed email (see [Who can open the app](#4-who-can-open-the-app)) or, before that is set up, the access code. Never import `@trip/shared/private` from `app/`.
+Only the worker bundles this file (through `@trip/shared/private`). The app is built from the itinerary alone and fetches hotels and flights from `GET /api/trip-private`, which, like `/api/state`, needs a signed-in allowed email (see [Who can open the app](#who-can-open-the-app)) or, before that is set up, the access code. Never import `@trip/shared/private` from `app/`.
 
 ## Setup
 
@@ -57,52 +57,31 @@ npm install
 npm test
 ```
 
-### 1. Worker
+### First deploy
 
-```bash
-cd worker
-npx wrangler login
-npx wrangler kv namespace create palermo-trip-TRIP_KV   # put the printed id in wrangler.toml
-npm run vapid                                # prints a public key and a private JWK
-```
+`scripts/deploy.mjs` does the Cloudflare work: it creates the KV namespace, the push keys and the Pages project when they are missing, then deploys the worker and the app. GitHub Actions runs it.
 
-Put the public key in `VAPID_PUBLIC_KEY` in `wrangler.toml`, then set the secrets:
+1. In the repository's **Settings → Secrets and variables → Actions**, add:
 
-```bash
-npx wrangler secret put APP_TOKEN            # any shared code; you type it into the app once
-npx wrangler secret put VAPID_PRIVATE_JWK    # the JSON line from npm run vapid
-npx wrangler secret put VAPID_CONTACT        # optional, mailto:you@example.com (a secret so it stays out of git)
-npx wrangler secret put ANTHROPIC_API_KEY    # optional, when AI_PROVIDER = "claude"
-npx wrangler secret put OPENAI_API_KEY       # optional, when AI_PROVIDER = "openai"
-npx wrangler secret put GOOGLE_MAPS_KEY      # optional, Routes API enabled
-npx wrangler secret put RAPIDAPI_KEY         # optional, subscribed to AeroDataBox
-npx wrangler secret put HEARTBEAT_URL        # optional, a healthchecks.io ping URL: emails when the cron stops
-npm run deploy
-```
+   | Secret | Value |
+   | --- | --- |
+   | `PALERMO_TRIP_PRIVATE_JSON` | The full contents of the real `trip-private.json` |
+   | `PALERMO_APP_TOKEN` | An access code you make up, at least 12 characters; each traveller types it into the app once |
+   | `OPENAI_API_KEY`, `GOOGLE_MAPS_KEY`, `RAPIDAPI_KEY` | Optional: news and "re-plan for me", drive times, flight status |
 
-For local development put the same values in `worker/.dev.vars` and run `npm run dev:worker` from `palermo-trip/`.
-
-### 2. App
-
-The app is a Cloudflare Pages project (`app/wrangler.toml`). It calls `/api/*` on its own address, and the Pages Function in `app/functions/api/` hands those calls to the worker through a service binding, so the app and the API share one address and one sign-in. Build with `npm run build -w app`, then deploy from `app/` with `npx wrangler pages deploy`. Locally, `npm run dev` proxies `/api` to the worker on port 8787.
-
-Open the site, go to **הגדרות** and tap **הפעלת התראות**, then **שליחת התראה בדיקה**. Until Cloudflare Access is set up, the settings screen also asks for the `APP_TOKEN`.
+   `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit, Workers KV Storage: Edit, Cloudflare Pages: Edit) and `CLOUDFLARE_ACCOUNT_ID` are shared with the Thailand app and already there.
+2. Copy `docs/workflows/palermo-trip.yml` to `.github/workflows/palermo-trip.yml` on `main`, in the GitHub UI. That push runs the checks and deploys. From then on every push to `main` that changes `palermo-trip/` does the same; pull requests are only checked.
+3. The app's address is at the end of the deploy job's log (`palermo-trip-app.pages.dev`, or with a suffix if the name is taken). Open it, go to **הגדרות**, enter the access code, tap **הפעלת התראות** and then **שליחת התראת בדיקה**.
 
 **iPhone:** Web Push works only after adding the site to the home screen (Share → Add to Home Screen) and opening it from there.
 
-### 3. Automatic deploy from main
+Optional worker secrets, set with `npx wrangler secret put NAME` in `worker/` or in the dashboard: `ANTHROPIC_API_KEY` (with `AI_PROVIDER = "claude"`), `VAPID_CONTACT` (a `mailto:` for the push services) and `HEARTBEAT_URL` (a healthchecks.io ping URL that emails when the cron stops). A deploy keeps them.
 
-`docs/workflows/` holds two GitHub workflows that the owner copies to `.github/workflows/` in the GitHub UI: `palermo-trip-ci.yml` (type-check, tests, lint and the simulator on every pull request and push to `main`) and `palermo-trip-deploy.yml`, which starts after that CI passes on `main`. The deploy writes the real trip file, type-checks and tests again, builds the app, then deploys the worker and the Pages project `palermo-trip-app`. A red CI deploys nothing. It can also be run by hand from the Actions tab, on `main` only. Until `worker/wrangler.toml` has a real KV id and VAPID key, the deploy stops with a message.
+The app calls `/api/*` on its own address, and the Pages Function in `app/functions/api/` hands those calls to the worker through a service binding, so the worker needs no public address.
 
-Repository secrets it needs (Settings → Secrets and variables → Actions). The two Cloudflare ones are shared with the Thailand app; the trip file has its own name so neither app deploys the other's hotels:
+### Local development
 
-| Secret | Value |
-| --- | --- |
-| `CLOUDFLARE_API_TOKEN` | A Cloudflare API token with Workers Scripts: Edit, Workers KV Storage: Edit and Cloudflare Pages: Edit |
-| `CLOUDFLARE_ACCOUNT_ID` | The Cloudflare account id |
-| `PALERMO_TRIP_PRIVATE_JSON` | The full contents of `shared/src/trip-private.json` |
-
-Worker secrets (`APP_TOKEN`, `VAPID_PRIVATE_JWK`, `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` and the optional keys) stay in Cloudflare; a deploy keeps them.
+Put `APP_TOKEN`, `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_JWK` (from `npm run vapid -w worker`) in `worker/.dev.vars`, then run `npm run dev:worker` and `npm run dev` from `palermo-trip/`. The app proxies `/api` to the worker on port 8787.
 
 ### Rolling back
 
@@ -114,7 +93,7 @@ The service worker takes over as soon as a new version loads (`skipWaiting`), so
 
 **During the trip (27.1–1.2)** merge only fixes to `main`: every merge deploys to every phone within minutes, with no way to test it there first. Keep other changes on their branches until after the trip.
 
-### 4. Who can open the app
+### Who can open the app
 
 Cloudflare Access (Zero Trust, free up to 50 users) puts a sign-in page in front of the app: Google, or a one-time code sent by email. Only emails on the allow list get in. The list lives only in the Zero Trust dashboard, never in this repository.
 
@@ -127,7 +106,7 @@ To add someone, add their email to the policy or list; it works at once. To remo
 
 ## Checks
 
-- **Offline, on GitHub:** once it is added (see [Automatic deploy](#3-automatic-deploy-from-main)), `palermo-trip-ci.yml` runs `npm run typecheck`, `npm test`, `npm run lint` and `npm run sim -- --browser` on every pull request and push to `main`. None of it calls a real source or a paid API.
+- **Offline, on GitHub:** once it is added (see [First deploy](#first-deploy)), `palermo-trip.yml` runs `npm run typecheck`, `npm test`, `npm run lint` and `npm run sim -- --browser` on every pull request and push to `main`. None of it calls a real source or a paid API.
 - **The same, locally:** `npm run check` runs type-check, tests, lint (ESLint on `worker/` and `shared/`, plus the privacy rule on `app/`) and the simulator.
 - **Live, only by hand on your machine:** copy `.env.example` to `.env` and fill in the keys, then `npm run check:free` (free sources: format, plausible values, and a second independent source for each) and `npm run check:paid` (Routes, AeroDataBox, OpenAI or Claude; prints the calls and their cost and asks first). Details in [sim/README.md](sim/README.md#offline-in-ci-live-only-by-hand).
 

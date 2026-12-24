@@ -10,7 +10,7 @@ All commands run from `palermo-trip/`.
 
 - `npm install` once (it creates `shared/src/trip-private.json` from the example file).
 - `npm run check` before every push: type-check, tests, lint and the simulator. Once the
-  owner adds the workflows (README, "Automatic deploy"), CI runs the same on every pull request.
+  owner adds the workflow (README, "First deploy"), CI runs the same on every pull request.
 - `npm run dev` for the app, `npm run dev:worker` for the worker.
 
 ## Privacy: the repository is public

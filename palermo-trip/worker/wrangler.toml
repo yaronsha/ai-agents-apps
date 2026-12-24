@@ -11,12 +11,10 @@ crons = ["*/15 * * * *"]
 
 [[kv_namespaces]]
 binding = "TRIP_KV"
-# Placeholder: `npx wrangler kv namespace create palermo-trip-TRIP_KV` prints the real id.
+# scripts/deploy.mjs creates the namespace on the first deploy and fills its id in on every one.
 id = "REPLACE_WITH_KV_ID"
 
 [vars]
-# Placeholder: `npm run vapid -w worker` prints this and the matching VAPID_PRIVATE_JWK secret.
-VAPID_PUBLIC_KEY = "REPLACE_WITH_VAPID_PUBLIC_KEY"
 # Which model runs news triage and "re-plan for me": "claude" or "openai". Each needs its own key below.
 AI_PROVIDER = "openai"
 CLAUDE_TRIAGE_MODEL = "claude-haiku-4-5"
@@ -28,7 +26,7 @@ OPENAI_REPLAN_MODEL = "gpt-6.1-terra"
 #   APP_TOKEN           shared code the app sends; the only lock until Cloudflare Access is set up
 #   ACCESS_TEAM_DOMAIN  e.g. myteam.cloudflareaccess.com; with ACCESS_AUD, only signed-in allowed emails get in
 #   ACCESS_AUD          the Access application's "Application Audience (AUD) Tag"
-#   VAPID_PRIVATE_JWK   private key JSON from `npm run vapid`
+#   VAPID_PUBLIC_KEY, VAPID_PRIVATE_JWK   the push keys; scripts/deploy.mjs makes them once
 #   VAPID_CONTACT       optional: "mailto:you@example.com" for push services; kept out of this public file
 #   ANTHROPIC_API_KEY   optional: news triage and "re-plan for me" when AI_PROVIDER = "claude"
 #   OPENAI_API_KEY      optional: the same when AI_PROVIDER = "openai"
