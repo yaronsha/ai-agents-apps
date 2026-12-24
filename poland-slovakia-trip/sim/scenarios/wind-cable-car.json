@@ -1,0 +1,83 @@
+{
+  "name": "רוח חזקה סוגרת את הרכבל לסקלנטה פלסו",
+  "description": "Cable car day. At 06:20 the forecast shows 85 km/h gusts at Skalnaté Pleso; at 07:05 the Slovak weather service issues an orange wind warning for Poprad district and a yellow one for a district that is not on the route. Expect the gust warning with a push at 08:00, the orange warning pushed at once, nothing about the other district, and a red day.",
+  "start": "2027-05-28T06:00",
+  "end": "2027-05-28T12:00",
+  "events": [
+    {
+      "at": "2027-05-28T06:20",
+      "weather": {
+        "stops": [
+          "skalnate-pleso"
+        ],
+        "from": "2027-05-28T09:00",
+        "to": "2027-05-28T13:00",
+        "preset": "wind"
+      }
+    },
+    {
+      "at": "2027-05-28T07:05",
+      "warning": {
+        "country": "SK",
+        "code": "SK706",
+        "area": "Poprad",
+        "event": "Orange Wind warning",
+        "severity": "Severe",
+        "from": "2027-05-28T08:00",
+        "to": "2027-05-28T18:00"
+      }
+    },
+    {
+      "at": "2027-05-28T07:05",
+      "warning": {
+        "country": "SK",
+        "code": "SK101",
+        "area": "Bratislava I",
+        "event": "Yellow Thunderstorm warning",
+        "severity": "Moderate",
+        "from": "2027-05-28T08:00",
+        "to": "2027-05-28T18:00"
+      },
+      "note": "A warning for a district off the route (should be ignored)"
+    }
+  ],
+  "expect": [
+    {
+      "alert": "wind:skalnate-pleso",
+      "by": "2027-05-28T07:00",
+      "severity": "warning"
+    },
+    {
+      "push": "רוח חזקה ברכבל",
+      "after": "2027-05-28T08:00",
+      "before": "2027-05-28T08:00"
+    },
+    {
+      "alert": "official:2027-05-28:wind",
+      "by": "2027-05-28T08:00",
+      "severity": "urgent"
+    },
+    {
+      "push": "אזהרה כתומה",
+      "after": "2027-05-28T07:05",
+      "before": "2027-05-28T08:00"
+    },
+    {
+      "noAlert": "official:2027-05-28:thunder"
+    },
+    {
+      "noAlert": "wind:kezmarok"
+    },
+    {
+      "day": "2027-05-28",
+      "status": "red"
+    },
+    {
+      "maxPushes": 2
+    }
+  ],
+  "screen": [
+    "אזהרה כתומה",
+    "משבים עד 85"
+  ]
+}

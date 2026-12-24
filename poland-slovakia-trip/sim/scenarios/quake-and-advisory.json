@@ -1,0 +1,99 @@
+{
+  "name": "רעידת אדמה ועדכון באזהרות המסע",
+  "description": "27.5, the ice cave in the morning. At 09:20 a M5.2 quake hits 90 km from the cave; a small one nearby and a strong one far away are ignored. At 10:05 the UK advice for Slovakia changes for the High Tatras, and the advice for Poland changes for a border far from the route. Expect two urgent pushes (besides the 08:15 reminder), the Polish change as information only, and a red day.",
+  "start": "2027-05-27T08:30",
+  "end": "2027-05-27T12:00",
+  "events": [
+    {
+      "at": "2027-05-27T08:40",
+      "quake": {
+        "mag": 4.6,
+        "nearStop": "dobsinska",
+        "km": 30,
+        "place": "30 km SE of Dobsina, Slovakia"
+      },
+      "note": "A small M4.6 quake nearby (below the alert threshold)"
+    },
+    {
+      "at": "2027-05-27T09:20",
+      "quake": {
+        "mag": 5.2,
+        "nearStop": "dobsinska",
+        "km": 90,
+        "place": "eastern Slovakia"
+      }
+    },
+    {
+      "at": "2027-05-27T09:40",
+      "quake": {
+        "mag": 6.4,
+        "nearStop": "dobsinska",
+        "km": 1500,
+        "place": "western Turkey"
+      },
+      "note": "A strong quake far away (should be ignored)"
+    },
+    {
+      "at": "2027-05-27T10:05",
+      "advisory": {
+        "country": "SK",
+        "description": "Mountain rescue has closed several trails in the High Tatras near Poprad after rockfall.",
+        "descriptionHe": "שירות החילוץ סגר כמה שבילים בטטרה הגבוהה ליד Poprad אחרי מפולת סלעים."
+      }
+    },
+    {
+      "at": "2027-05-27T10:05",
+      "advisory": {
+        "country": "PL",
+        "description": "Updated information on the border with Belarus ('Warnings and insurance' page).",
+        "descriptionHe": "עדכון מידע על הגבול עם בלארוס."
+      }
+    }
+  ],
+  "expect": [
+    {
+      "noAlert": "quake:",
+      "before": "2027-05-27T09:20"
+    },
+    {
+      "alert": "quake:",
+      "by": "2027-05-27T09:30",
+      "severity": "urgent"
+    },
+    {
+      "push": "רעידת אדמה בעוצמה 5.2",
+      "after": "2027-05-27T09:20",
+      "before": "2027-05-27T09:30"
+    },
+    {
+      "noPush": "6.4"
+    },
+    {
+      "alert": "advisory:SK",
+      "by": "2027-05-27T11:00",
+      "severity": "urgent"
+    },
+    {
+      "push": "אזהרת המסע",
+      "after": "2027-05-27T10:05",
+      "before": "2027-05-27T11:00"
+    },
+    {
+      "alert": "advisory:PL",
+      "by": "2027-05-27T11:00",
+      "severity": "info"
+    },
+    {
+      "day": "2027-05-27",
+      "status": "red"
+    },
+    {
+      "maxPushes": 3
+    }
+  ],
+  "screen": [
+    "רעידת אדמה בעוצמה 5.2",
+    "סגר כמה שבילים",
+    "באזהרת המסע הבריטית לפולין"
+  ]
+}
