@@ -8,6 +8,11 @@ built in. Everything that lived only there and still matters is written down her
 The Thailand app is the reference implementation. When this playbook and the code disagree on a
 detail, the code on `main` is right; when they disagree on *why*, this playbook is.
 
+[`palermo-trip/`](../palermo-trip/) is the second app, built from the first with this playbook. It is
+the better starting point for a trip without a private driver, with public transport, or with a day
+that has several options; see
+[07 § What the second trip needed](07-porting-checklist.md#what-the-second-trip-needed-palermo).
+
 ## What the app is
 
 A phone-first PWA for a family road trip with a private driver, used by non-technical travellers:
@@ -59,7 +64,7 @@ playbook: add it here in the same PR as the fix.
 
 ## Two options for the code
 
-- **Copy and adapt** (fastest for one trip): copy `thailand-trip/` to `<country>-trip/`, then go
+- **Copy and adapt** (fastest for one trip): copy `thailand-trip/` or `palermo-trip/` to `<country>-trip/`, then go
   through [07-porting-checklist.md](07-porting-checklist.md) top to bottom.
 - **Turn it into a template** (better from the second trip on): do the refactor in
   [07-porting-checklist.md § Template refactor](07-porting-checklist.md#template-refactor) first,

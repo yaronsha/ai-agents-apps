@@ -1,0 +1,23 @@
+{
+  "name": "רעידת אדמה, אזהרת מסע וחדשות",
+  "description": "Thursday morning in town. At 09:20 a M4.9 quake hits 60 km away; a strong one in Greece should be ignored. At 10:05 the UK travel advice changes for Sicily, and at 11:05 a local paper says the Teatro Massimo is closed today. Football news stays out. Expect three urgent pushes and a red day.",
+  "start": "2027-01-28T08:00",
+  "end": "2027-01-28T12:15",
+  "events": [
+    {"at": "2027-01-28T09:20", "quake": {"mag": 4.9, "nearStop": "teatro-massimo", "km": 60, "place": "Tyrrhenian Sea, north of Sicily"}},
+    {"at": "2027-01-28T09:40", "quake": {"mag": 6.1, "nearStop": "teatro-massimo", "km": 800, "place": "Ionian Sea, Greece"}, "note": "A strong quake far away (should be ignored)"},
+    {"at": "2027-01-28T10:05", "advisory": {"description": "Updated information on volcanic activity and air travel in Sicily.", "descriptionHe": "עדכון על פעילות געשית ותעופה בסיציליה."}},
+    {"at": "2027-01-28T11:05", "news": {"title": "Teatro Massimo chiuso oggi per un guasto elettrico", "domain": "palermotoday.it", "triage": {"severity": "urgent", "affectedDate": "2027-01-28", "titleHe": "תיאטרו מאסימו סגור היום", "bodyHe": "לפי PalermoToday, תקלת חשמל. אפשר להמשיך ישר לשוק קאפו."}}}
+  ],
+  "expect": [
+    {"alert": "quake:", "by": "2027-01-28T09:30", "severity": "urgent"},
+    {"push": "רעידת אדמה בעוצמה 4.9", "after": "2027-01-28T09:20", "before": "2027-01-28T09:30"},
+    {"noPush": "6.1"},
+    {"alert": "advisory:", "by": "2027-01-28T11:00", "severity": "urgent"},
+    {"push": "אזהרת המסע", "after": "2027-01-28T10:05", "before": "2027-01-28T11:00"},
+    {"push": "תיאטרו מאסימו סגור", "after": "2027-01-28T11:05", "before": "2027-01-28T12:15"},
+    {"day": "2027-01-28", "status": "red"},
+    {"maxPushes": 3}
+  ],
+  "screen": ["רעידת אדמה בעוצמה 4.9", "תיאטרו מאסימו סגור", "עדכון על פעילות געשית"]
+}
