@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BBQ game</title>
+<meta name="claude:search" content="A 3D browser cooking game set on a city balcony at night. You grill kebabs, steaks, chicken and sausages on a three-burner gas grill, flip each piece at the right moment, and serve guests before they lose patience and leave. Six nights, upgrades, an endless mode and a dog that steals meat. A time-management restaurant game in the style of Falafel King.">
+<style>/*CSS*/</style>
+</head>
+<body data-phase="menu">
+<canvas id="view" aria-label="The balcony, the grill and the guests"></canvas>
+<canvas id="rings" aria-hidden="true"></canvas>
+<div id="slips"></div>
+<div id="pops" aria-hidden="true"></div>
+<header id="bar">
+  <div id="till"><strong id="money">₪0</strong><div id="track"><div id="fill"></div><div id="goal"></div></div></div>
+  <strong id="clock">0:00</strong>
+  <div id="right"><div id="hearts" aria-label="Guests you can still lose"></div><button type="button" id="stop" aria-label="Pause"><svg viewBox="0 0 20 20"><path d="M5 3h3.500v14H5zM11.500 3H15v14h-3.500z"/></svg></button></div>
+</header>
+<p id="combo" aria-live="polite"></p>
+<p id="toast" role="status"></p>
+<p id="coach" role="status"></p>
+<section id="menu" class="screen">
+  <div class="hero">
+    <p class="he" lang="he" dir="rtl">על האש</p>
+    <h1>Balcony BBQ</h1>
+    <p id="intro"></p>
+    <button type="button" id="play" class="main" data-i="0">Light the grill</button>
+  </div>
+  <div class="cards">
+    <h2>Nights</h2>
+    <div id="nights"></div>
+    <h2>Upgrades <span id="cash">₪0</span></h2>
+    <div id="shop"></div>
+  </div>
+</section>
+<section id="pause" class="screen panel" hidden>
+  <h2>Paused</h2>
+  <button type="button" id="resume" class="main">Keep grilling</button>
+  <div class="row"><button type="button" id="restart">Restart night</button><button type="button" id="quit">Leave to menu</button></div>
+  <div class="row"><button type="button" id="sound">Sound on</button><button type="button" id="quality">Graphics: full</button></div>
+  <dl class="keys">
+    <div><dt>Meat trays</dt><dd>1 to 6</dd></div><div><dt>Pita, salad, soda</dt><dd>Q W E</dd></div>
+    <div><dt>Serve a guest, left to right</dt><dd>Z X C V</dd></div><div><dt>Put out fire, shoo the dog</dt><dd>Space</dd></div>
+    <div><dt>Move a piece to another burner</dt><dd>Drag it</dd></div><div><dt>Change the heat</dt><dd>Tap or drag a knob</dd></div>
+  </dl>
+</section>
+<section id="result" class="screen panel" hidden>
+  <h2 id="r-title"></h2>
+  <div id="r-stars"></div>
+  <dl id="r-stats"></dl>
+  <p id="r-note"></p>
+  <button type="button" id="next" class="main" data-i="1">Next night</button>
+  <div class="row"><button type="button" id="again" data-i="0">Play again</button><button type="button" id="home">Menu and upgrades</button></div>
+</section>
+<p id="loading">Heating up the grill</p>
+<script type="module">/*JS*/</script>
+</body>
+</html>

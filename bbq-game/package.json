@@ -1,0 +1,15 @@
+{
+  "name": "bbq-game",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build.ts",
+    "dev": "bun build.ts --serve",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@fontsource/karantina": "^6.0.0",
+    "@fontsource/rubik": "^6.0.1",
+    "three": "^0.188.0"
+  }
+}

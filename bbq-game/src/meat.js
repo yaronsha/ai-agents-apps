@@ -1,0 +1,162 @@
+// Meat models. One shader browns, marks and chars each side on its own.
+import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { NOISE, mat, add, cyl, rod, box, rbox, ball } from './kit.js';
+import { rnd, rr, label, oak } from './textures.js';
+import { MEATS, SIDES } from './rules.js';
+
+const program = {
+  common: `${NOISE} uniform vec2 uS;uniform vec3 uCooked;uniform float uFat;uniform float uMark;uniform float uGrain;varying vec3 vP;varying vec3 vN2;`,
+};
+
+function meatMaterial(u, raw, cooked, { fat = 0, mark = 1, grain = 0, rough = 0.36 } = {}) {
+  const m = new THREE.MeshPhysicalMaterial({ color: raw, roughness: rough, clearcoat: 0.35, clearcoatRoughness: 0.35 });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { uS: u, uCooked: { value: new THREE.Color(cooked) }, uFat: { value: fat }, uMark: { value: mark }, uGrain: { value: grain } });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;varying vec3 vN2;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvP=position;vN2=normal;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${program.common}\nfloat gChar=0.;`)
+      .replace('#include <color_fragment>', `
+        float up=smoothstep(-.3,.3,vN2.y);
+        float n=fbm(vP*26.);float n2=fbm(vP*90.+7.);
+        float s=max(0.,mix(uS.x,uS.y,up)+(n-.47)*.55*smoothstep(.05,.5,mix(uS.x,uS.y,up)));
+        float edge=1.-smoothstep(.35,.8,abs(vN2.y));
+        s*=1.-edge*.28;
+        vec3 rawC=diffuseColor.rgb;
+        float str=fbm(vec3(vP.x*14.,vP.y*8.,vP.z*70.));
+        rawC=mix(rawC,rawC*1.5+vec3(.12,.08,.07),uGrain*smoothstep(.44,.62,str)*.55);
+        rawC*=.82+.36*n2;
+        vec3 grey=mix(rawC,vec3(.44,.30,.21),.8);
+        vec3 brown=uCooked*(.42+.6*n2);
+        vec3 deep=uCooked*vec3(.27,.21,.18);
+        vec3 c=mix(rawC,grey,smoothstep(.08,.42,s));
+        c=mix(c,brown,smoothstep(.38,.86,s));
+        c=mix(c,deep,smoothstep(1.08,1.42,s));
+        c=mix(c,vec3(.012,.010,.009),smoothstep(1.42,1.72,s));
+        float bar=smoothstep(.30,.42,abs(fract(vP.x*15.+.25)-.5));
+        float flat_=smoothstep(.62,.9,abs(vN2.y));
+        float mk=bar*flat_*uMark*smoothstep(.35,.95,mix(uS.x,uS.y,up))*smoothstep(.25,.5,n+.12);
+        c=mix(c,vec3(.035,.016,.008),mk*.86);
+        gChar=smoothstep(1.3,1.7,s)+mk*.6;
+        diffuseColor.rgb=c;`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.95,clamp(gChar,0.,1.));')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat*=1.-clamp(gChar,0.,1.);');
+  };
+  m.customProgramCacheKey = () => 'meat';
+  return m;
+}
+
+// A slab whose outline is r(angle). `e` close to 0 gives sharp edges, 1 gives an ellipsoid.
+function slab(outline, h, { e = 0.42, bump = 0.006, freq = 26, seg = 44 } = {}) {
+  let g = new THREE.SphereGeometry(1, seg, 22);
+  g.deleteAttribute('uv'); g.deleteAttribute('normal');
+  const p = g.attributes.position, o = rnd() * 20;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), s = Math.hypot(x, z), a = Math.atan2(z, x);
+    const R = s < 1e-4 ? 0 : outline(a) * Math.pow(Math.min(1, s), e);
+    const X = Math.cos(a) * R, Z = Math.sin(a) * R;
+    const n = Math.sin(X * freq + o) * Math.cos(Z * freq * 1.3 + o) + 0.5 * Math.sin((X + Z) * freq * 2.1 + o * 2);
+    p.setXYZ(i, X, Math.sign(y) * h * Math.pow(Math.abs(y), e) + n * bump, Z);
+  }
+  g = mergeVertices(g, 1e-4); g.computeVertexNormals();
+  return g;
+}
+const wave = (r, k = 0.12, o = rnd() * 6) => (a) => r * (1 + k * Math.sin(a * 2 + o) + k * 0.6 * Math.sin(a * 3 + o * 2));
+
+const cache = {};
+const geo = (k, f) => (cache[k] ||= f());
+const variant = (k, f) => geo(k + ((rnd() * 3) | 0), f);
+
+const FAT = ['#efd9c8', '#d99a4e'];
+
+/** Build one piece. `userData.sear` is the uniform: x is the side facing down at first, y the other. */
+export function makeMeat(type) {
+  const g = new THREE.Group();
+  const u = { value: new THREE.Vector2(0, 0) };
+  g.userData.sear = u.value;
+  const M = (raw, cooked, o) => meatMaterial(u, raw, cooked, o);
+  if (type === 'kebab') {
+    const m = M('#8f5a4c', '#6a3517', { mark: 0.8, rough: 0.55 });
+    const gg = variant('kebab', () => slab(wave(0.082, 0.05), 0.036, { e: 0.62, bump: 0.0045, freq: 85 }));
+    add(g, gg, m, -0.0, 0, -0.085); add(g, variant('kebab', () => gg), m, 0.0, 0, 0.085);
+    g.userData.h = 0.036;
+  } else if (type === 'chorizo') {
+    const m = M('#a3543f', '#7c2a10', { mark: 0.9, rough: 0.32 });
+    const gg = geo('chorizo', () => { let c = new THREE.CapsuleGeometry(0.034, 0.2, 12, 24, 18); c.rotateX(Math.PI / 2);
+      const p = c.attributes.position; for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + 0.016 * Math.cos(p.getZ(i) * 11)); c.computeVertexNormals(); return c; });
+    add(g, gg, m, -0.055, 0, 0); const b = add(g, gg, m, 0.05, 0, 0.012); b.scale.x = -1; b.scale.z = 0.94;
+    g.userData.h = 0.034;
+  } else if (type === 'pargit') {
+    const m = M('#e2a08f', '#b3692a', { grain: 0.35, rough: 0.3 });
+    add(g, variant('pargit', () => slab(wave(0.128, 0.15), 0.026, { e: 0.55, bump: 0.009, freq: 30 })), m).scale.set(0.95, 1, 1.2);
+    g.userData.h = 0.028;
+  } else if (type === 'picanha') {
+    const crescent = (r) => (a) => r * (Math.sin(a) > 0 ? 1 : 0.62) * (1 + 0.05 * Math.sin(a * 3));
+    add(g, geo('picanha', () => slab(crescent(0.125), 0.027, { e: 0.34, bump: 0.003 })), M('#8e2436', '#63311a', { grain: 0.5 })).scale.set(1, 1, 1.1);
+    const fat = geo('picfat', () => { const c = new THREE.TorusGeometry(0.128, 0.026, 10, 30, Math.PI); c.rotateX(Math.PI / 2); return c; });
+    add(g, fat, M(FAT[0], FAT[1], { fat: 1, mark: 0.4 })).scale.set(1, 1.05, 1.1);
+    g.userData.h = 0.028;
+  } else if (type === 'newyork') {
+    const out = (a) => 0.128 * (1 + 0.14 * Math.cos(a * 2 + 1.5) + 0.07 * Math.sin(a * 3));
+    add(g, geo('ny', () => slab(out, 0.034, { e: 0.32, bump: 0.003 })), M('#96283a', '#5f2f19', { grain: 0.85 })).scale.set(0.9, 1, 1.3);
+    const rim = geo('nyfat', () => { const pts = []; for (let i = 0; i <= 18; i++) { const a = -0.9 + (i / 18) * 2.3; pts.push(new THREE.Vector3(Math.cos(a) * out(a) * 0.9, 0, Math.sin(a) * out(a) * 1.3)); }
+      const c = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 30, 0.028, 10); return c; });
+    add(g, rim, M(FAT[0], FAT[1], { fat: 1, mark: 0.4 }));
+    g.userData.h = 0.036;
+  } else if (type === 'butcher') {
+    const out = (a) => 1 / Math.pow(Math.pow(Math.abs(Math.cos(a)) / 0.105, 5) + Math.pow(Math.abs(Math.sin(a)) / 0.175, 5), 0.2);
+    add(g, geo('butcher', () => slab(out, 0.02, { e: 0.4, bump: 0.005, freq: 48 })), M('#7c2238', '#552a18', { grain: 1 }));
+    g.userData.h = 0.022;
+  }
+  return g;
+}
+
+const crust = mat('#d9b27c', 0.85), crust2 = mat('#a8713a', 0.9);
+export function makeSide(type) {
+  const g = new THREE.Group();
+  if (type === 'pita') {
+    ball(g, 0.115, crust, 0, 0.0, 0, 1, 0.3, 1);
+    for (let i = 0; i < 9; i++) { const a = rnd() * 6.3, r = rr(0.01, 0.08); ball(g, 0.014, crust2, Math.cos(a) * r, 0.034 - r * r * 1.9, Math.sin(a) * r, 1, 0.25, 1); }
+  } else if (type === 'salad') {
+    const glass = new THREE.MeshStandardMaterial({ color: '#dfeef0', transparent: true, opacity: 0.32, roughness: 0.05, metalness: 0.2, side: THREE.DoubleSide, depthWrite: false });
+    const b = add(g, new THREE.SphereGeometry(0.12, 24, 12, 0, 6.3, Math.PI / 2, Math.PI / 2), glass, 0, 0.09, 0); b.scale.y = 0.8; b.castShadow = false;
+    const cols = ['#6fae3c', '#4d8f2e', '#a8cf6a', '#d8362a', '#e9f0cf'].map((c) => mat(c, 0.5));
+    for (let i = 0; i < 46; i++) { const a = rnd() * 6.3, r = Math.sqrt(rnd()) * 0.095; box(g, 0.026, 0.02, 0.026, cols[(rnd() * 5) | 0], Math.cos(a) * r, 0.07 + rr(0, 0.045) * (1.2 - r * 7), Math.sin(a) * r, rnd() * 3, rnd() * 3, rnd() * 3); }
+  } else {
+    const gl = new THREE.MeshPhysicalMaterial({ color: '#bfe3e6', transparent: true, opacity: 0.5, roughness: 0.05, clearcoat: 1 });
+    cyl(g, 0.045, 0.045, 0.17, gl, 0, 0.085, 0); cyl(g, 0.018, 0.045, 0.07, gl, 0, 0.205, 0);
+    cyl(g, 0.02, 0.02, 0.025, mat('#d9382c', 0.4), 0, 0.25, 0); cyl(g, 0.0465, 0.0465, 0.06, mat('#e9f3f0', 0.6), 0, 0.09, 0);
+    cyl(g, 0.047, 0.047, 0.02, mat('#2f8f9d', 0.6), 0, 0.09, 0);
+  }
+  return g;
+}
+
+export function makeTray(type, i) {
+  const g = new THREE.Group();
+  const black = mat('#101113', 0.35);
+  rbox(g, 0.43, 0.02, 0.36, 0.008, black, 0, 0.01, 0);
+  for (const [w, d, x, z] of [[0.43, 0.015, 0, 0.175], [0.43, 0.015, 0, -0.175], [0.015, 0.36, 0.21, 0], [0.015, 0.36, -0.21, 0]]) box(g, w, 0.05, d, black, x, 0.035, z);
+  const n = type === 'kebab' || type === 'chorizo' ? 3 : 3;
+  for (let k = 0; k < n; k++) {
+    const m = makeMeat(type); m.position.set((k - 1) * 0.115, 0.05 + k * 0.012, -0.03); m.rotation.set(0.1, rr(-0.15, 0.15), 0.12); m.scale.setScalar(0.82); g.add(m);
+  }
+  const info = MEATS[type];
+  sign(g, [info.he, info.name], 0.35, 0, 0.13, 0.17);
+  return g;
+}
+export function makeSideStand(type) {
+  const g = new THREE.Group();
+  if (type === 'pita') {
+    const basket = new THREE.MeshStandardMaterial({ map: oak(2, 1, [30, 45, 42]), roughness: 0.9 });
+    cyl(g, 0.19, 0.15, 0.09, basket, 0, 0.045, -0.02, 0, 0, 0, 24);
+    for (let i = 0; i < 5; i++) { const p = makeSide('pita'); p.position.set(Math.cos(i * 2.2) * 0.06, 0.1 + i * 0.022, Math.sin(i * 2.2) * 0.05 - 0.02); p.rotation.set(rr(-0.2, 0.2), i, rr(-0.2, 0.2)); g.add(p); }
+  } else if (type === 'salad') { const s = makeSide('salad'); s.scale.setScalar(1.55); s.position.z = -0.03; g.add(s); }
+  else for (const [x, z] of [[-0.09, -0.08], [0.09, -0.08], [0, 0.03]]) { const b = makeSide('drink'); b.position.set(x, 0, z); b.scale.setScalar(1.08); g.add(b); }
+  sign(g, [SIDES[type].he, SIDES[type].name], 0.3, 0, 0.12, 0.19);
+  return g;
+}
+function sign(g, lines, w, x, y, z) {
+  const t = label(lines, { w: 320, h: 128, sizes: [66, 40], bg: '#1a1512' });
+  const m = add(g, new THREE.PlaneGeometry(w, w * 0.4), new THREE.MeshStandardMaterial({ map: t, roughness: 0.7, emissive: '#fff', emissiveMap: t, emissiveIntensity: 0.35 }), x, y - 0.07, z + 0.035, -0.75);
+  m.castShadow = false;
+}

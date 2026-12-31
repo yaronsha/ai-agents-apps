@@ -1,0 +1,20 @@
+{
+  "lockfileVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "bbq-game",
+      "devDependencies": {
+        "@fontsource/karantina": "^6.0.0",
+        "@fontsource/rubik": "^6.0.1",
+        "three": "^0.188.0",
+      },
+    },
+  },
+  "packages": {
+    "@fontsource/karantina": ["@fontsource/karantina@6.0.0", "", {}, "sha512-Eljhq/eSgIoF0WCIOJ64KeGNswU9TLJ1nucXZFPvgDgDrp8GuG5GwbP1NT+/R/7KWdK3/QvBvAA/hs89s76IvA=="],
+
+    "@fontsource/rubik": ["@fontsource/rubik@6.0.1", "", {}, "sha512-xYbhAUEQTFCfokXFM9I9ldUYMxBsfb9JJSt+sAJCSbNjuBTRvpQ3PqoIUmGFu+L5GcM+EVezgdQqy8VpJbUXvQ=="],
+
+    "three": ["three@0.188.0", "", {}, "sha512-GaivmqgAanchd5Jcw3qV2BY6HwWjkJsYDIuG7MHFNAiVFqrJJjgUtZR+wfCNNIfoWb7pFGcI5nywzfeyvCamYg=="],
+  }
+}
