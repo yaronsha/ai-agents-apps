@@ -1,6 +1,6 @@
 // HUD, order slips, menus and the first-night coach.
 import * as THREE from 'three';
-import { MEATS, SIDES, TOPS, meatOf, DONENESS, BURNT, TAKE_AT, HEAT, matchOrder, sideQuality, meatQuality, grade, clamp } from './rules.js';
+import { MEATS, SIDES, TOPS, meatsOf, DONENESS, BURNT, TAKE_AT, HEAT, matchOrder, sideQuality, meatQuality, grade, clamp } from './rules.js';
 import { NIGHTS, ENDLESS, UPGRADES } from './levels.js';
 import { audio } from './audio.js';
 import { slotPos } from './grill.js';
@@ -23,6 +23,7 @@ const COACH = [
 ];
 const ONCE = {
   flare: 'Flare-up! Fat caught fire. Tap the flames to splash water on them.',
+  'plate-order': 'This guest wants a plate. Tap the plates, then add the meat and salads from the slip.',
   dog: 'The dog wants your meat. Tap the dog before it steals from the board!',
 };
 
@@ -60,9 +61,9 @@ export class UI {
   refresh(g) {
     if (!g.el) return;
     g.el.querySelector('.lines').innerHTML = g.lines.map((l) => {
-      const d = l.doneness && l.doneness !== 'medium' ? `<em class="${l.doneness}">${DONENESS[l.doneness].label}</em>` : '';
-      const name = l.type === 'pita' ? `Pita with ${[MEATS[l.meat], ...l.fill.map((t) => TOPS[t])].map((x) => x.name).join(', ')}` : (MEATS[l.type] || SIDES[l.type]).name;
-      return `<span class="line ${l.type}${l.done ? ' done' : ''}"><img alt="${name}" src="${this.icons(l)}">${l.type === 'pita' ? `<small>${MEATS[l.meat].name}</small><span class="fill">${l.fill.map((t) => `<i class="${t}"></i><span>${TOPS[t].name}<br></span>`).join('')}</span>` : ''}${d}</span>`;
+      if (!l.meats) return `<span class="line${l.done ? ' done' : ''}"><img alt="${SIDES[l.type].name}" src="${this.icons(l)}"></span>`;
+      const meats = l.meats.map((m) => `<small>${MEATS[m.type].name}${m.doneness !== 'medium' ? ` <em class="${m.doneness}">${DONENESS[m.doneness].label}</em>` : ''}</small>`).join('');
+      return `<span class="line dish${l.done ? ' done' : ''}"><img alt="${SIDES[l.type].name}" src="${this.icons(l)}">${meats}<span class="fill">${l.fill.map((t) => `<i class="${t}"></i><span>${TOPS[t].name}<br></span>`).join('')}</span></span>`;
     }).join('');
   }
   dropGuest(g, delay = 0) { const e = g.el; if (!e || g.dropped) return; g.dropped = true; e.disabled = true; setTimeout(() => { e.classList.add('out'); setTimeout(() => { e.remove(); g.el = null; }, 250); }, delay); if (!delay) { e.remove(); g.el = null; } }
@@ -107,14 +108,17 @@ export class UI {
       else { const q = grade(sideQuality(o, 1, win)).id; c.beginPath(); c.arc(x + R * 0.8, y - R * 0.55, R * 0.2, 0, TAU); c.fillStyle = COL[q]; c.fill(); c.lineWidth = 1.5; c.strokeStyle = '#120d0a'; c.stroke(); if (s > 1 - win) { y -= R * 0.72; disc(c, x, y, R * 0.42); c.strokeStyle = '#fff'; c.lineWidth = R * 0.11; const r = R * 0.22; c.beginPath(); c.moveTo(x, y + r); c.lineTo(x, y - r); c.moveTo(x - r * 0.7, y - r * 0.25); c.lineTo(x, y - r); c.lineTo(x + r * 0.7, y - r * 0.25); c.stroke(); } }
     });
     game.board.forEach((it) => {
-      if (!it || it.busy) return; const p = this.project(it.mesh.position), pita = it.type === 'pita';
-      if (pita && it === game.pita) { c.beginPath(); c.ellipse(p.x, p.y, R * 1.3, R * 0.85, 0, 0, TAU); c.lineWidth = 2.5; c.strokeStyle = '#ffd98a'; c.stroke(); }
-      it = meatOf(it); if (!it || it.busy) return; const m = MEATS[it.type], avg = (it.sear[0] + it.sear[1]) / 2;
-      let d = 'medium'; if (m.beef) d = avg < 0.88 ? 'rare' : avg > 1.14 ? 'well' : 'medium';
-      const q = meatQuality(it, { doneness: d }, win), txt = m.beef && (game.night.doneness || game.night.types.savta) ? DONENESS[d].label : ''; const y = p.y + R * 1.05;
-      c.font = `500 ${Math.max(10, R * 0.55)}px Rubik,sans-serif`; const w = txt ? c.measureText(txt).width + R * 1.25 : R * 0.9; c.fillStyle = 'rgba(12,9,8,.8)'; c.beginPath(); c.roundRect(p.x - w / 2, y - R * 0.42, w, R * 0.84, R * 0.42); c.fill();
-      c.fillStyle = COL[grade(q).id]; c.beginPath(); c.arc(p.x - w / 2 + R * 0.45, y, R * 0.24, 0, TAU); c.fill(); if (txt) { c.fillStyle = '#fff3dc'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(txt, p.x - w / 2 + R * 0.85, y + 1); }
-      if (it.cold > 0.15) { c.fillStyle = '#9fd6ff'; c.textAlign = 'center'; c.fillText('cooling', p.x, y + R * 0.95); }
+      if (!it || it.busy) return; const p = this.project(it.mesh.position);
+      if (it.meats && it === game.dish) { c.beginPath(); c.ellipse(p.x, p.y, R * 1.3, R * 0.85, 0, 0, TAU); c.lineWidth = 2.5; c.strokeStyle = '#ffd98a'; c.stroke(); }
+      // One pill under each item: a dot for every piece, and the doneness when it is a single steak.
+      const all = meatsOf(it).filter((m) => !m.busy); if (!all.length) return;
+      const avg = (m) => (m.sear[0] + m.sear[1]) / 2, done = (m) => (!MEATS[m.type].beef ? 'medium' : avg(m) < 0.88 ? 'rare' : avg(m) > 1.14 ? 'well' : 'medium');
+      const txt = all.length < 2 && MEATS[all[0].type].beef && (game.night.doneness || game.night.types.savta) ? { rare: 'Rare', medium: 'Med', well: 'Well' }[done(all[0])] : '';
+      c.font = `500 ${Math.max(10, R * 0.5)}px Rubik,sans-serif`; const y = p.y + R * 1.05, w = txt ? c.measureText(txt).width + R * 1.05 : R * (0.3 + 0.56 * all.length), left = p.x - w / 2;
+      c.fillStyle = 'rgba(12,9,8,.8)'; c.beginPath(); c.roundRect(left, y - R * 0.38, w, R * 0.76, R * 0.38); c.fill();
+      all.forEach((m, n) => { c.fillStyle = COL[grade(meatQuality(m, { doneness: done(m) }, win)).id]; c.beginPath(); c.arc(left + R * (0.43 + n * 0.56), y, R * 0.21, 0, TAU); c.fill(); });
+      if (txt) { c.fillStyle = '#fff3dc'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(txt, left + R * 0.76, y + 1); }
+      if (all.some((m) => m.cold > 0.15)) { c.fillStyle = '#9fd6ff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('cooling', p.x, y + R * 0.8); }
     });
     // slips follow the heads, and never cover each other
     const ws = game.guests.filter((g) => g.el), v = new THREE.Vector3(); ws.sort((a, b) => a.spot.x - b.spot.x);
@@ -158,7 +162,7 @@ export class UI {
     $('r-title').textContent = n.endless ? 'The balcony is empty' : !survived ? 'Three guests walked out' : stars === 3 ? 'Legendary mangal' : stars ? 'The guests are happy' : 'Not enough for the butcher';
     $('r-stars').innerHTML = n.endless ? '' : [1, 2, 3].map((k) => `<i class="${stars >= k ? 'on' : ''}" style="animation-delay:${0.25 + k * 0.2}s">${star}</i>`).join('');
     $('r-stats').innerHTML = [['Earned', `₪${game.money}`], ['Pieces served', game.meats], ['Perfect pieces', game.perfects], ['Happy guests', game.happy], ['Average rating', avg.toFixed(1)], ['Best streak', game.bestCombo]].map(([a, b]) => `<div><dd>${b}</dd><dt>${a}</dt></div>`).join('');
-    const g = n.goals?.find((x) => game.money < x); $('r-note').textContent = !survived && !n.endless ? 'Serve the most impatient guest first. A partial delivery also calms them down.' : g ? `₪${g - game.money} more for the next star.` : n.endless ? `Best so far: ₪${S.best}` : 'You reached every goal of this night.';
+    const g = n.goals?.find((x) => game.money < x); $('r-note').textContent = !survived && !n.endless ? 'Serve the most impatient guest first. Bringing the soda early also calms them down.' : g ? `₪${g - game.money} more for the next star.` : n.endless ? `Best so far: ₪${S.best}` : 'You reached every goal of this night.';
     $('next').hidden = !(won && !n.endless); $('next').dataset.i = Math.min(i + 1, NIGHTS.length); $('again').dataset.i = i;
     setTimeout(() => { document.body.dataset.phase = 'end'; this.show('result'); ($('next').hidden ? $('again') : $('next')).focus(); }, 1100);
   }

@@ -36,12 +36,13 @@ body:not([data-phase=play]):not([data-phase=pause]) #bar,body:not([data-phase=pl
 .slip::after{content:"";position:absolute;left:50%;bottom:-7px;margin-left:-7px;border:7px solid transparent;border-top-color:var(--paper);border-bottom:0}
 .slip b{display:block;font-size:14px;line-height:1.3;white-space:nowrap;text-align:left}
 .lines{display:flex;gap:3px}
-.line{position:relative;display:block;width:46px;height:46px}.line:has(.well){width:58px;padding-left:6px}
+.line{position:relative;display:block;width:46px;height:46px}.line:has(>.well){width:58px;padding-left:6px}
 .line img{width:46px;height:46px;display:block}
-.line.pita{width:auto;height:auto;min-width:64px;font-size:11.5px;line-height:13px;font-weight:500;text-align:left}.line.pita img{width:64px;height:58px;object-fit:cover;margin:auto}.line small{display:block;font-size:11.5px;font-weight:700}
+.line.dish{width:auto;height:auto;min-width:64px;font-size:11.5px;line-height:13px;font-weight:500;text-align:left}.line.dish img{width:64px;height:58px;object-fit:cover;margin:auto}.line small{display:block;font-size:11.5px;font-weight:700}
 .fill i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;border:1px solid #0004}
 .fill .tahini{background:#f7edcf}.fill .salad{background:linear-gradient(90deg,#6fae3c 50%,#dd3323 50%)}.fill .pickles{background:#8d9a2c}.fill .onion{background:#c04a93}.fill .matbucha{background:#c92f12}
-.line.pita.done{opacity:.45}
+.line small em{position:static;translate:none;display:inline-block;padding:0 3px;line-height:12px;font-size:10px}
+.line.dish.done{opacity:.45}
 .line em{position:absolute;left:50%;bottom:-2px;translate:-50%;padding:0 4px;white-space:nowrap;font:700 10.5px/14px Rubik,sans-serif;border-radius:3px;color:#fff;background:#7a4422}
 .line em.rare{background:#c8233c}
 .line.done img,.line.done em{opacity:.22}
@@ -109,5 +110,5 @@ h1{font-size:clamp(40px,5vw,64px);line-height:1;margin:.22em 0 .1em;text-shadow:
   #coach{font-size:15px;top:96px;width:min(320px,46vw);padding:9px 12px}
 }
 @media(max-height:480px) and (min-width:600px){.slip b{display:none}.he{font-size:84px}#money{font-size:30px}#clock{font-size:34px}#bar{padding-top:4px}.line,.line img{width:32px;height:32px}.slip b{font-size:12px;line-height:1.1}.line em{font-size:9px;line-height:11px}.line.done::after{left:11px;top:4px;width:8px;height:15px}.rate{height:32px}.panel{padding:14px;gap:8px}.panel h2{font-size:34px}#r-stars i{width:38px}.keys{display:none}#coach{font-size:14px;line-height:1.3;padding:7px 10px;top:62px;width:38vw}#toast{top:52px}}
-@media(max-width:760px),(max-height:480px){.line.pita{width:auto;height:auto;min-width:44px;line-height:11px}.line.pita img{width:46px;height:38px}.line small{font-size:10px}.fill{display:flex;gap:2px;height:11px;align-items:center}.fill span{display:none}.fill i{width:10px;height:10px;margin:0}}
+@media(max-width:760px),(max-height:480px){.line.dish{width:auto;height:auto;min-width:44px;line-height:11px}.line.dish img{width:46px;height:38px}.line small{font-size:10px}.fill{display:flex;gap:2px;height:11px;align-items:center}.fill span{display:none}.fill i{width:10px;height:10px;margin:0}}
 @media(prefers-reduced-motion:reduce){.bump,.slip.late,#clock.low,body.hit::after{animation:none}}

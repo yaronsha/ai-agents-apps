@@ -1,7 +1,7 @@
 // Pure game rules: no rendering, no DOM. Everything here is covered by rules.test.js.
 
 // `side` is the seconds one side needs at heat 3 to reach a perfect sear (1.0).
-// `pita` meats are always served inside a pita, the steaks on a plate. `fat` drives flare-ups. `strict` meats are dangerous when undercooked (chicken).
+// `pita` meats fit in a pita. On a plate anything goes. `fat` drives flare-ups. `strict` meats are dangerous when undercooked (chicken).
 export const MEATS = {
   kebab:   { name: 'Kebab',         he: 'קבב',        side: 5.0, price: 14, fat: 0.8, pita: true, key: '1' },
   chorizo: { name: 'Chorizo',       he: "צ'וריסוס",   side: 6.0, price: 16, fat: 0.9, pita: true, key: '2' },
@@ -13,10 +13,11 @@ export const MEATS = {
 
 export const SIDES = {
   pita:  { name: 'Pita',  he: 'פיתה',  price: 6, key: 'q' },
+  plate: { name: 'Plate', he: 'צלחת',  price: 8, key: 'a' },
   drink: { name: 'Soda',  he: 'סודה',  price: 6, key: 'u' },
 };
 
-// What goes into a pita next to the meat. `ask` is how a guest says it.
+// What goes into a pita or onto a plate next to the meat. `ask` is how a guest says it.
 export const TOPS = {
   tahini:   { name: 'Tahini',   he: 'טחינה',     price: 3, key: 'w', ask: 'tahini' },
   salad:    { name: 'Salad',    he: 'סלט קצוץ',  price: 3, key: 'e', ask: 'salad' },
@@ -25,10 +26,13 @@ export const TOPS = {
   matbucha: { name: 'Matbucha', he: 'מטבוחה',    price: 4, key: 'y', ask: 'matbucha' },
 };
 
-/** The piece of meat in a board item: the item itself, or what is inside the pita. */
-export const meatOf = (it) => (!it ? null : MEATS[it.type] ? it : it.meat || null);
-/** The kind of meat an order line asks for, if any. */
-export const lineMeat = (l) => (MEATS[l.type] ? l.type : l.meat || null);
+// A dish is a pita or a plate: { type, meats: [piece], fill: [filling] }. An order line for one looks the
+// same, with { type, doneness } for each piece. The number is how many pieces fit.
+export const DISHES = { pita: 1, plate: 3 };
+/** The pieces of meat in a board item: the item itself, or what is in the dish. */
+export const meatsOf = (it) => (!it ? [] : MEATS[it.type] ? [it] : it.meats || []);
+/** Whether a dish can take one more piece of this kind. */
+export const accepts = (dish, type) => !!DISHES[dish?.type] && dish.meats.length < DISHES[dish.type] && (dish.type === 'plate' || !!MEATS[type].pita);
 
 export const HEAT = [0, 0.55, 0.8, 1, 1.32, 1.7];
 export const BURNT = 1.65;
@@ -94,24 +98,54 @@ export function tapAction(item) {
   return bottom >= TAKE_AT ? 'take' : 'wait';
 }
 
-const missing = (line, it) => line.fill.filter((t) => !it.fill.includes(t));
-const extra = (line, it) => it.fill.filter((t) => !line.fill.includes(t));
+const less = (a, b) => { const left = [...b]; return a.filter((x) => { const i = left.indexOf(x); if (i < 0) return true; left.splice(i, 1); return false; }); };
+const kinds = (x) => x.meats.map((m) => m.type);
 
-/** Whether a board item is what the line asks for. A pita must have exactly the right filling. */
+/** What a dish still needs for an order line, and what is in it that should not be. */
+export function compare(line, dish) {
+  return { meat: less(kinds(line), kinds(dish)), noMeat: less(kinds(dish), kinds(line)), fill: less(line.fill, dish.fill), noFill: less(dish.fill, line.fill) };
+}
+
+/** Whether a board item is what the line asks for. A dish must match exactly. */
 export function fits(line, it) {
   if (it.type !== line.type) return false;
-  if (line.type !== 'pita') return true;
-  return it.meat?.type === line.meat && !missing(line, it).length && !extra(line, it).length;
+  return !DISHES[line.type] || Object.values(compare(line, it)).every((x) => !x.length);
+}
+
+/** Quality of each piece in a dish, with the pieces paired to the wanted doneness in the best way. */
+export function dishQuality(line, dish, window) {
+  let best = [], top = -1;
+  const go = (i, used, qs) => {
+    if (i === line.meats.length) { const s = qs.reduce((a, b) => a + b, 0); if (s > top) { top = s; best = qs; } return; }
+    dish.meats.forEach((m, k) => { if (!used.includes(k) && m.type === line.meats[i].type) go(i + 1, [...used, k], [...qs, meatQuality(m, line.meats[i], window)]); });
+  };
+  go(0, [], []); return best;
+}
+const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 1);
+
+/**
+ * The dish a finished piece should go to by itself: one that some open order wants it in, and where it
+ * is good enough for that order. `chosen` wins when it qualifies. Null leaves the piece on the board.
+ */
+export function dishFor(piece, dishes, lines, window, chosen) {
+  const wanted = (d) => accepts(d, piece.type) && lines.some((l) => {
+    if (l.done || l.type !== d.type) return false;
+    const c = compare(l, d); if (c.noMeat.length || c.noFill.length || !c.meat.includes(piece.type)) return false;
+    return l.meats.some((m) => m.type === piece.type && meatQuality(piece, m, window) >= 0.65);
+  });
+  return [chosen, ...dishes].find((d) => d && wanted(d)) || null;
 }
 
 /** What to tell a player who tries to serve something that is not ready. Empty when nothing is close. */
 export function hint(lines, board) {
   for (const l of lines) {
-    if (l.done || l.type !== 'pita') continue;
-    const pitas = board.filter((b) => b?.type === 'pita'), same = pitas.find((b) => b.meat?.type === l.meat);
-    if (same) return missing(l, same).length ? `Add ${TOPS[missing(l, same)[0]].ask}` : `No ${TOPS[extra(l, same)[0]].ask}, please`;
-    if (board.some((b) => b?.type === l.meat)) return 'In a pita, please';
-    if (pitas.some((b) => !b.meat)) return `Where is the ${MEATS[l.meat].name.toLowerCase()}?`;
+    if (l.done || !DISHES[l.type]) continue;
+    const all = board.filter((b) => DISHES[b?.type]).map((b) => ({ b, c: b.type === l.type ? compare(l, b) : null })), mine = all.filter((x) => x.c && !x.c.noMeat.length);
+    const same = mine.find((x) => !x.c.meat.length);
+    if (same) return same.c.fill.length ? `Add ${TOPS[same.c.fill[0]].ask}` : `No ${TOPS[same.c.noFill[0]].ask}, please`;
+    const need = mine.length ? mine[0].c.meat : kinds(l);
+    if (board.some((b) => b && b.type !== l.type && meatsOf(b).some((m) => need.includes(m.type)))) return l.type === 'pita' ? 'In a pita, please' : 'On a plate, please';
+    if (mine.length) return `Where is the ${MEATS[need[0]].name.toLowerCase()}?`;
   }
   return '';
 }
@@ -119,7 +153,7 @@ export function hint(lines, board) {
 /**
  * Pick which board items to hand to a guest. Returns [{ line, index }] where `line`
  * is the index of the open order line and `index` the board slot used for it.
- * Each line gets the best matching piece that is still free.
+ * Each line gets the best matching item that is still free.
  */
 export function matchOrder(lines, board, window) {
   const used = new Set();
@@ -129,7 +163,7 @@ export function matchOrder(lines, board, window) {
     let best = -1, bestQ = -1;
     board.forEach((it, i) => {
       if (!it || used.has(i) || !fits(line, it)) return;
-      const q = lineMeat(line) ? meatQuality(meatOf(it), line, window) : 1;
+      const q = line.meats ? mean(dishQuality(line, it, window)) : 1;
       if (q > bestQ) { bestQ = q; best = i; }
     });
     if (best >= 0) { used.add(best); out.push({ line: li, index: best }); }
@@ -145,8 +179,8 @@ export function guestRating(avgQuality, patience) {
 
 export function payment(lines, patience, combo) {
   const base = lines.reduce((sum, l) => {
-    const meat = lineMeat(l), rest = (SIDES[l.type]?.price || 0) + (l.fill || []).reduce((s, t) => s + TOPS[t].price, 0);
-    return sum + rest + (meat ? MEATS[meat].price * (0.35 + 0.65 * l.quality) : 0);
+    const meat = (l.meats || []).reduce((s, m) => s + MEATS[m.type].price, 0), rest = SIDES[l.type].price + (l.fill || []).reduce((s, t) => s + TOPS[t].price, 0);
+    return sum + rest + (meat ? meat * (0.35 + 0.65 * l.quality) : 0);
   }, 0);
   const tip = base * 0.4 * clamp(patience);
   return Math.round((base + tip) * (1 + 0.1 * Math.min(combo, 5)));

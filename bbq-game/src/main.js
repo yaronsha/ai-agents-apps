@@ -8,13 +8,13 @@ import { buildWorld } from './world.js';
 import { buildGrill, GX, slotPos } from './grill.js';
 import { buildFx } from './fx.js';
 import { makeDog, makePerson } from './people.js';
-import { makeMeat, makeSide, makePita, makeTop, makeTray, makeSideStand, makeTopStand } from './meat.js';
+import { makeMeat, makeSide, makeDish, makeTop, makeTray, makeSideStand, makeTopStand } from './meat.js';
 import { Game, SPOTS, BOARD } from './game.js';
 import { UI } from './ui.js';
-import { MEATS, SIDES, TOPS, clamp } from './rules.js';
+import { MEATS, SIDES, TOPS, DISHES, accepts, clamp } from './rules.js';
 import { NIGHTS, ENDLESS, UPGRADES } from './levels.js';
 import { audio } from './audio.js';
-import { mat, rbox, cyl } from './kit.js';
+import { rbox } from './kit.js';
 import { oak } from './textures.js';
 
 const $ = (id) => document.getElementById(id), KEY = 'bbq-game-v1';
@@ -56,8 +56,10 @@ async function boot() {
     n.meats.forEach((t, i) => { const g = makeTray(t); g.position.set(x0 + i * w, 0.91, 0.79); stock.add(g); hits.push(hit('tray', t, x0 + i * w, 0.97, 0.79, w, 0.14, 0.44)); });
     // The pita basket, then the fillings and the sodas in two rows. The back row stands on a shelf.
     const put = (g, x, y, z) => { g.position.set(x, y, z); stock.add(g); };
-    put(makeSideStand('pita'), 0.82, 0.91, 0.79); hits.push(hit('side', 'pita', 0.82, 1.0, 0.79, 0.42, 0.24, 0.42));
-    if (n.sides.includes('drink')) { rbox(stock, 1.06, 0.11, 0.27, 0.012, boardM, 1.6, 0.965, 0.57); const g = makeSideStand('drink'); g.scale.setScalar(0.8); put(g, 1.96, 1.02, 0.57); hits.push(hit('side', 'drink', 1.96, 1.12, 0.57, 0.35, 0.28, 0.28)); }
+    const two = n.sides.includes('plate'), pita = makeSideStand('pita'), py = two ? 1.02 : 0.91, pz = two ? 0.57 : 0.79; if (two) pita.scale.setScalar(0.8);
+    put(pita, 0.8, py, pz); hits.push(hit('side', 'pita', 0.8, py + 0.09, pz, 0.4, 0.2, two ? 0.28 : 0.42));
+    if (two) { const g = makeSideStand('plate'); g.scale.setScalar(0.85); put(g, 0.82, 0.91, 0.82); hits.push(hit('side', 'plate', 0.82, 0.97, 0.82, 0.38, 0.16, 0.28)); }
+    if (n.sides.includes('drink')) { rbox(stock, 1.5, 0.11, 0.27, 0.012, boardM, 1.38, 0.965, 0.57); const g = makeSideStand('drink'); g.scale.setScalar(0.8); put(g, 1.96, 1.02, 0.57); hits.push(hit('side', 'drink', 1.96, 1.12, 0.57, 0.35, 0.28, 0.28)); }
     n.tops.forEach((t) => { const [x, back] = { tahini: [1.24], salad: [1.6], pickles: [1.96], onion: [1.24, 1], matbucha: [1.6, 1] }[t], y = back ? 1.02 : 0.91, z = back ? 0.57 : 0.83; put(makeTopStand(t), x, y, z); hits.push(hit('top', t, x, y + 0.06, z, 0.35, 0.16, 0.28)); });
   }
   const boardHits = () => game.board.map((_, i) => { const p = game.boardPos(i); return hit('board', i, p.x, p.y + 0.02, p.z, (BOARD.x1 - BOARD.x0) / game.boardSize, 0.1, 0.36); });
@@ -105,9 +107,9 @@ async function boot() {
   });
   function lift() {
     const { kind, i } = drag.h;
-    if (kind === 'tray' || kind === 'side' || kind === 'top') { drag.mesh = kind === 'tray' ? makeMeat(i) : kind === 'top' ? makeTop(i) : i === 'pita' ? makePita() : makeSide(i); drag.temp = true; scene.add(drag.mesh); drag.mesh.position.set(0, 1.2, 0.7); }
+    if (kind === 'tray' || kind === 'side' || kind === 'top') { drag.mesh = kind === 'tray' ? makeMeat(i) : kind === 'top' ? makeTop(i) : DISHES[i] ? makeDish(i) : makeSide(i); drag.temp = true; scene.add(drag.mesh); drag.mesh.position.set(0, 1.2, 0.7); }
     else if (kind === 'slot' && game.slots[i] && !game.slots[i].busy) { drag.it = game.slots[i]; drag.it.busy = true; drag.mesh = drag.it.mesh; }
-    else if (kind === 'board' && game.board[i] && !game.board[i].busy && !game.board[i].meat?.busy) { drag.it = game.board[i]; drag.it.busy = true; drag.mesh = drag.it.mesh; }
+    else if (kind === 'board' && game.board[i] && !game.board[i].busy && !game.board[i].meats?.some((m) => m.busy)) { drag.it = game.board[i]; drag.it.busy = true; drag.mesh = drag.it.mesh; }
   }
   const up = (e) => {
     const d = drag; drag = null; if (!d) return; const { kind, i } = d.h;
@@ -121,7 +123,7 @@ async function boot() {
     const { kind, i } = d.h, k = to?.kind;
     if (d.temp) { const p = d.mesh.position.clone(); scene.remove(d.mesh); const b = k === 'board' ? game.board[to.i] : null;
       if (kind === 'side') { if (k === 'board') game.addSide(i, p); return; }
-      if (kind === 'top') { if (k === 'board') game.addTop(i, p, b?.type === 'pita' ? b : undefined); return; }
+      if (kind === 'top') { if (k === 'board') game.addTop(i, p, b?.meats ? b : undefined); return; }
       if (k === 'slot') game.place(i, game.slots[to.i] ? undefined : to.i, p); return; }
     const it = d.it, list = kind === 'slot' ? game.slots : game.board; it.busy = false; if (list[i] !== it) return;
     if (game.phase !== 'play') return;
@@ -133,9 +135,9 @@ async function boot() {
       it.busy = true; game.fly(it.mesh, game.meatPos(i, it), { dur: 0.2, arc: 0.05, done: () => (it.busy = false) }); return;
     }
     if (k === 'guest') { const g = game.guests.find((q) => q.i === to.i); if (g) game.serve(g, i); if (game.board[i] !== it) return; }
-    if (k === 'board' && to.i !== i) { const p = game.pitaFor(it, game.board[to.i]); if (p) { game.board[i] = null; return game.stuff(p, it); } }
+    if (k === 'board' && to.i !== i) { const p = game.board[to.i]; if (MEATS[it.type] && accepts(p, it.type)) { game.board[i] = null; return game.stuff(p, it); } }
     if (k === 'dog' && it.type !== 'drink') return game.toss(i, true);
-    if (it.side && k !== 'board' && !it.meat && !it.fill?.length) { game.active = it; return game.tapBoard(i); }
+    if (it.side && k !== 'board' && !it.meats?.length && !it.fill?.length) { game.active = it; return game.tapBoard(i); }
     if (k === 'slot' && !it.side && !game.slots[to.i]) { game.board[i] = null; game.slots[to.i] = it; it.age = 0; it.busy = true; game.fly(it.mesh, game.meatPos(to.i, it), { dur: 0.2, arc: 0.05, scale: 1.12, done: () => { it.busy = false; audio.play('place'); } }); return; }
     game.toBoard(it, i);
   }
@@ -197,13 +199,12 @@ function iconMaker() {
   const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }), cache = {}; r.setPixelRatio(1); r.setSize(160, 160, false); r.setClearColor(0, 0); r.toneMapping = THREE.ACESFilmicToneMapping;
   const s = new THREE.Scene(); s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture; s.environmentIntensity = 0.7;
   const l = new THREE.DirectionalLight('#ffe6c2', 2.3); l.position.set(-1, 3, 2); s.add(l, new THREE.HemisphereLight('#fff', '#7a5a40', 0.9));
-  const c = new THREE.PerspectiveCamera(22, 1, 0.1, 10), china = mat('#f7f3ea', 0.3);
-  const cooked = (t) => { const m = makeMeat(t); m.userData.sear.set(0.95, 0.85); m.rotation.y = 0.5; return m; };
+  const c = new THREE.PerspectiveCamera(22, 1, 0.1, 10);
+  const cooked = (t, d) => { const m = makeMeat(t), s = { rare: 0.72, well: 1.2 }[d] || 0.95; m.userData.sear.set(s, s - 0.08); m.rotation.y = 0.5; return m; };
   return (line) => {
-    const key = [line.type, line.meat, ...[...(line.fill || [])].sort()].join(); if (cache[key]) return cache[key];
-    let g = new THREE.Group(), up = 1, zoom = 4.6;
-    if (line.type === 'pita') { g = makePita(); if (line.meat) g.userData.put(cooked(line.meat), line.meat); line.fill?.forEach(g.userData.top); zoom = 3.5; up = 1.25; }
-    else if (MEATS[line.type]) { cyl(g, 0.2, 0.15, 0.02, china, 0, -0.035, 0, 0, 0, 0, 40); g.add(cooked(line.type)); }
+    const key = [line.type, ...(line.meats || []).map((m) => m.type + m.doneness), ...[...(line.fill || [])].sort()].join(); if (cache[key]) return cache[key];
+    let g, up = 1, zoom = 4.6;
+    if (DISHES[line.type]) { g = makeDish(line.type); line.meats.forEach((m) => g.userData.put(cooked(m.type, m.doneness), m.type)); line.fill.forEach((t) => g.userData.top(t)); zoom = 3.5; up = line.type === 'pita' ? 1.25 : 1.6; }
     else { g = makeSide(line.type); up = 0.6; }
     const b = new THREE.Box3().setFromObject(g).getBoundingSphere(new THREE.Sphere()); s.add(g); c.position.copy(b.center).add(new THREE.Vector3(0, up, 0.8).normalize().multiplyScalar(b.radius * zoom)); c.lookAt(b.center);
     r.render(s, c); s.remove(g); return (cache[key] = r.domElement.toDataURL('image/png'));

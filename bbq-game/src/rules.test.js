@@ -33,35 +33,58 @@ test('a side reaches 1.0 after its listed time at heat 3', () => {
   for (let i = 0; i < 75; i++) R.cookStep(p, R.HEAT[3], 0.1);
   expect(p.sear[0]).toBeCloseTo(1);
 });
-test('orders take the best piece and never use one twice', () => {
-  const board = [piece('picanha', 0.5, 0.5), piece('picanha', 1, 1), { type: 'drink' }, null];
-  const lines = [{ type: 'picanha' }, { type: 'picanha' }, { type: 'drink' }, { type: 'newyork' }];
-  expect(R.matchOrder(lines, board)).toEqual([{ line: 0, index: 1 }, { line: 1, index: 0 }, { line: 2, index: 2 }]);
+const dish = (type, meats, ...fill) => ({ type, meats: meats.map((m) => (typeof m === 'string' ? piece(m, 1, 1) : m)), fill });
+const wants = (type, meats, ...fill) => ({ type, meats: meats.map((m) => ({ type: m, doneness: 'medium' })), fill });
+test('orders take the best dish and never use one twice', () => {
+  const board = [dish('plate', [piece('picanha', 0.5, 0.5)]), dish('plate', ['picanha']), { type: 'drink' }, null];
+  expect(R.matchOrder([wants('plate', ['picanha']), { type: 'drink' }, { type: 'drink' }], board)).toEqual([{ line: 0, index: 1 }, { line: 1, index: 2 }]);
 });
-const pita = (meat, ...fill) => ({ type: 'pita', meat: meat && piece(meat, 1, 1), fill });
-const wants = (meat, ...fill) => ({ type: 'pita', meat, fill });
-test('a pita is served only with the right meat and exactly the right filling', () => {
-  const l = [wants('kebab', 'tahini', 'salad')];
-  expect(R.matchOrder(l, [pita('kebab', 'salad', 'tahini')])).toEqual([{ line: 0, index: 0 }]);
-  for (const b of [pita('kebab', 'tahini'), pita('kebab', 'tahini', 'salad', 'onion'), pita('chorizo', 'tahini', 'salad'), pita(null, 'tahini', 'salad'), piece('kebab', 1, 1)])
+test('a dish is served only with the right meat and exactly the right filling', () => {
+  const l = [wants('pita', ['kebab'], 'tahini', 'salad')];
+  expect(R.matchOrder(l, [dish('pita', ['kebab'], 'salad', 'tahini')])).toEqual([{ line: 0, index: 0 }]);
+  for (const b of [dish('pita', ['kebab'], 'tahini'), dish('pita', ['kebab'], 'tahini', 'salad', 'onion'), dish('pita', ['chorizo'], 'tahini', 'salad'), dish('pita', [], 'tahini', 'salad'), dish('plate', ['kebab'], 'tahini', 'salad'), piece('kebab', 1, 1)])
     expect(R.matchOrder(l, [b])).toEqual([]);
+  const two = [wants('plate', ['kebab', 'kebab'], 'salad')];
+  expect(R.matchOrder(two, [dish('plate', ['kebab'], 'salad')])).toEqual([]);
+  expect(R.matchOrder(two, [dish('plate', ['kebab', 'kebab'], 'salad')]).length).toBe(1);
 });
-test('guests say what is wrong with a pita', () => {
-  const l = [wants('kebab', 'tahini')];
-  expect(R.hint(l, [pita('kebab')])).toBe('Add tahini');
-  expect(R.hint(l, [pita('kebab', 'tahini', 'onion')])).toBe('No onions, please');
+test('a pita takes one piece and no steak, a plate takes three of anything', () => {
+  expect(R.accepts(dish('pita', []), 'kebab')).toBe(true);
+  expect(R.accepts(dish('pita', []), 'newyork')).toBe(false);
+  expect(R.accepts(dish('pita', ['kebab']), 'kebab')).toBe(false);
+  expect(R.accepts(dish('plate', ['kebab', 'newyork']), 'newyork')).toBe(true);
+  expect(R.accepts(dish('plate', ['kebab', 'newyork', 'kebab']), 'kebab')).toBe(false);
+  expect(R.accepts({ type: 'drink' }, 'kebab')).toBe(false);
+});
+test('steaks on one plate are paired with the doneness they were cooked to', () => {
+  const l = { type: 'plate', fill: [], meats: [{ type: 'newyork', doneness: 'well' }, { type: 'newyork', doneness: 'rare' }] };
+  expect(R.dishQuality(l, dish('plate', [piece('newyork', 0.76, 0.76), piece('newyork', 1.28, 1.28)]))).toEqual([1, 1]);
+});
+test('a finished piece goes to the dish that an order wants it in', () => {
+  const kebab = piece('kebab', 1, 1), a = dish('plate', ['picanha']), b = dish('pita', []);
+  expect(R.dishFor(kebab, [a, b, null], [wants('pita', ['kebab'], 'tahini')])).toBe(b);
+  expect(R.dishFor(kebab, [a, b], [wants('plate', ['picanha', 'kebab'])])).toBe(a);
+  expect(R.dishFor(kebab, [a, b], [wants('plate', ['picanha'])])).toBe(null);
+});
+test('guests say what is wrong with a dish', () => {
+  const l = [wants('pita', ['kebab'], 'tahini')];
+  expect(R.hint(l, [dish('pita', ['kebab'])])).toBe('Add tahini');
+  expect(R.hint(l, [dish('pita', ['kebab'], 'tahini', 'onion')])).toBe('No onions, please');
   expect(R.hint(l, [piece('kebab', 1, 1), null])).toBe('In a pita, please');
-  expect(R.hint(l, [pita(null, 'tahini')])).toBe('Where is the kebab?');
+  expect(R.hint(l, [dish('pita', [], 'tahini')])).toBe('Where is the kebab?');
   expect(R.hint(l, [null])).toBe('');
+  expect(R.hint([wants('plate', ['kebab', 'picanha'])], [dish('plate', ['kebab'])])).toBe('Where is the picanha?');
+  expect(R.hint([wants('plate', ['kebab'])], [dish('pita', ['kebab'])])).toBe('On a plate, please');
 });
-test('the filling adds to the price', () => {
-  const pay = (...fill) => R.payment([{ ...wants('kebab', ...fill), quality: 1 }], 1, 0);
-  expect(pay('tahini', 'salad')).toBeGreaterThan(pay('tahini'));
+test('the filling and every piece add to the price', () => {
+  const pay = (meats, ...fill) => R.payment([{ ...wants('plate', meats, ...fill), quality: 1 }], 1, 0);
+  expect(pay(['kebab'], 'tahini', 'salad')).toBeGreaterThan(pay(['kebab'], 'tahini'));
+  expect(pay(['kebab', 'kebab'])).toBeGreaterThan(pay(['kebab']));
 });
 test('ratings and payment reward quality, speed and combos', () => {
   expect(R.guestRating(1, 1)).toBe(5);
   expect(R.guestRating(0.2, 0.1)).toBeLessThanOrEqual(2);
-  const l = (quality) => [{ type: 'picanha', quality }];
+  const l = (quality) => [{ ...wants('plate', ['picanha']), quality }];
   expect(R.payment(l(1), 1, 0)).toBeGreaterThan(R.payment(l(0.5), 1, 0));
   expect(R.payment(l(1), 1, 5)).toBeGreaterThan(R.payment(l(1), 1, 0));
 });

@@ -127,7 +127,7 @@ export function makeSide(type) {
 }
 
 // ---- pita fillings ----
-const C = Object.fromEntries(Object.entries({ cream: ['#f3e6c4', 0.28], oil: ['#c79a2a', 0.15], herb: ['#3f7d2a', 0.7], cuke: ['#7fbb48', 0.45], cuke2: ['#d7ebae', 0.45], tom: ['#dd3323', 0.35], pick: ['#8d9a2c', 0.35], pick2: ['#c3c765', 0.35], onion: ['#c04a93', 0.4], onion2: ['#efc4de', 0.4], sumac: ['#7a1626', 0.9], mat: ['#c92f12', 0.25], mat2: ['#8f1a0c', 0.3], bowl: ['#f1ece2', 0.25] }).map(([k, [c, r]]) => [k, mat(c, r)]));
+const C = Object.fromEntries(Object.entries({ cream: ['#f3e6c4', 0.28], oil: ['#c79a2a', 0.15], herb: ['#3f7d2a', 0.7], cuke: ['#7fbb48', 0.45], cuke2: ['#d7ebae', 0.45], tom: ['#dd3323', 0.35], pick: ['#8d9a2c', 0.35], pick2: ['#c3c765', 0.35], onion: ['#c04a93', 0.4], onion2: ['#efc4de', 0.4], sumac: ['#7a1626', 0.9], rim: ['#2f6f9d', 0.3], mat: ['#c92f12', 0.25], mat2: ['#8f1a0c', 0.3], bowl: ['#f1ece2', 0.25] }).map(([k, [c, r]]) => [k, mat(c, r)]));
 /** A heap of one filling, `r` wide, centred on the origin. */
 function heap(g, type, r, n) {
   const spot = () => { const a = rnd() * 6.3, d = Math.sqrt(rnd()) * r; return [Math.cos(a) * d, (1 - (d / r) ** 2) * r * 0.42, Math.sin(a) * d]; };
@@ -143,9 +143,12 @@ function heap(g, type, r, n) {
 }
 /** What one spoon of a filling looks like inside a pita, already at its own place around the meat. */
 const PLACE = { salad: [-0.066, 0.05, -0.04], pickles: [0.066, 0.05, -0.04], onion: [-0.058, 0.03, 0.074], matbucha: [0.056, 0.03, 0.074] };
-export const makeTop = (type) => geo('top' + type, () => {
+// On a plate the salads lie side by side behind the meat.
+const BESIDE = { tahini: [-0.112, 0.012, -0.005], salad: [-0.068, 0.012, -0.074], pickles: [0.0, 0.012, -0.098], onion: [0.068, 0.012, -0.074], matbucha: [0.112, 0.012, -0.005] };
+export const makeTop = (type, plate = false) => geo('top' + type + plate, () => {
   const g = new THREE.Group();
-  if (type === 'tahini') {
+  if (plate) { const h = new THREE.Group(); heap(h, type, type === 'tahini' ? 0.036 : 0.044, type === 'pickles' ? 6 : 18); if (type === 'tahini') ball(h, 0.012, C.oil, 0, 0.008, 0, 1, 0.4, 1); h.position.set(...BESIDE[type]); g.add(h); }
+  else if (type === 'tahini') {
     const pts = []; for (let i = 0; i <= 10; i++) pts.push([-0.1 + i * 0.02, 0.088 - ((i - 5) / 5) ** 2 * 0.022, 0.012 + (i % 2 ? 0.034 : -0.03)]);
     tube(g, pts, 0.0095, C.cream, 60); ball(g, 0.03, C.cream, 0, 0.034, 0.088, 1.5, 0.45, 0.8);
   } else { const h = new THREE.Group(); heap(h, type, 0.05, type === 'pickles' ? 7 : 20); h.position.set(...PLACE[type]); g.add(h); }
@@ -153,20 +156,26 @@ export const makeTop = (type) => geo('top' + type, () => {
 }).clone();
 
 const crumb = mat('#f2dcb0', 0.9), INSIDE = { kebab: 0.64, chorizo: 0.74, pargit: 0.72 };
-/** An open pita. `put` lays meat in it, `top` adds a filling and `drop` takes it out. */
-export function makePita() {
-  const g = new THREE.Group(), tops = {};
-  g.add(geo('pita', () => {
-    const p = new THREE.Group(); ball(p, 0.14, crust, 0, 0.004, 0, 1, 0.17, 0.95); ball(p, 0.128, crumb, 0, 0.012, 0, 1, 0.15, 0.95);
+/** A pita or a plate. `put` lays meat in it, `top` adds a filling and `drop` takes it out. */
+export function makeDish(kind) {
+  const g = new THREE.Group(), tops = {}, meats = [], plate = kind === 'plate';
+  g.add(geo(kind, () => {
+    const p = new THREE.Group();
+    if (plate) { cyl(p, 0.158, 0.105, 0.018, C.bowl, 0, -0.002, 0, 0, 0, 0, 44); add(p, new THREE.TorusGeometry(0.155, 0.006, 8, 48), C.bowl, 0, 0.007, 0, Math.PI / 2); add(p, new THREE.TorusGeometry(0.138, 0.0022, 6, 48), C.rim, 0, 0.0075, 0, Math.PI / 2); return bake(p); }
+    ball(p, 0.14, crust, 0, 0.004, 0, 1, 0.17, 0.95); ball(p, 0.128, crumb, 0, 0.012, 0, 1, 0.15, 0.95);
     // The top half is folded back, so the filling faces the cook.
     const lid = new THREE.Group(); lid.position.set(0, 0.02, -0.1); lid.rotation.x = -1.2; p.add(lid);
     ball(lid, 0.138, crust, 0, 0.006, 0.09, 1, 0.13, 0.86); ball(lid, 0.126, crumb, 0, -0.003, 0.092, 1, 0.12, 0.86);
     return bake(p);
   }).clone());
   g.userData = {
-    h: 0.024,
-    put(m, type) { g.add(m); m.position.set(0, 0.046, 0.012); m.rotation.set(0, Math.PI / 2, 0); m.scale.setScalar(INSIDE[type]); },
-    top(type) { if (!tops[type]) g.add((tops[type] = makeTop(type))); },
+    h: plate ? 0.012 : 0.024,
+    put(m, type) {
+      g.add(m); if (!plate) { m.position.set(0, 0.046, 0.012); m.rotation.set(0, Math.PI / 2, 0); m.scale.setScalar(INSIDE[type]); return; }
+      meats.push(m); const n = meats.length, s = [0.74, 0.6, 0.5][n - 1];
+      meats.forEach((x, i) => { x.position.set((i - (n - 1) / 2) * 0.09, 0.03, 0.045 + (n === 3 && i === 1 ? 0.03 : 0)); x.rotation.set(0, n === 1 ? 1.1 : 0.25, 0); x.scale.setScalar(s); });
+    },
+    top(type) { if (!tops[type]) g.add((tops[type] = makeTop(type, plate))); },
     drop(type) { if (tops[type]) g.remove(tops[type]); delete tops[type]; },
   };
   return g;
@@ -191,7 +200,7 @@ export function makeSideStand(type) {
     const basket = new THREE.MeshStandardMaterial({ map: oak(2, 1, [30, 45, 42]), roughness: 0.9 });
     cyl(g, 0.19, 0.15, 0.09, basket, 0, 0.045, -0.02, 0, 0, 0, 24);
     for (let i = 0; i < 5; i++) { const p = makeSide('pita'); p.position.set(Math.cos(i * 2.2) * 0.06, 0.1 + i * 0.022, Math.sin(i * 2.2) * 0.05 - 0.02); p.rotation.set(rr(-0.2, 0.2), i, rr(-0.2, 0.2)); g.add(p); }
-  }
+  } else if (type === 'plate') for (let i = 0; i < 6; i++) { const p = makeDish('plate'); p.position.y = 0.012 + i * 0.017; g.add(p); }
   else for (const [x, z] of [[-0.09, -0.08], [0.09, -0.08], [0, 0.03]]) { const b = makeSide('drink'); b.position.set(x, 0, z); b.scale.setScalar(1.08); g.add(b); }
   sign(g, [SIDES[type].he, SIDES[type].name], 0.3, 0, 0.12, 0.19);
   return g;
