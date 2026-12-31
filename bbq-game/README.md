@@ -9,12 +9,15 @@ Open `play.html` in a browser. It is one self-contained file: no server, no down
 
 - Tap a tray to put meat on the grill, or drag it to a burner of your choice.
 - Tap the meat to flip it, and tap again to move it to the board. Aim for the green zone on the ring.
-- Tap a guest to serve everything on the board that fits the order.
+- Kebab, chorizo and pargit are served in a pita. Tap the basket to open one, then tap the fillings the
+  slip asks for: tahini, salad, pickles, onions, matbucha. The meat goes in when you take it off the grill.
+  Tap a filling again to take it out. With several pitas open, tap one to choose it. Steaks go on a plate.
+- Tap a guest to serve everything on the board that fits. A pita must match its slip exactly.
 - The three knobs set the heat of each burner pair. Hotter is faster, but burns sooner and flares up more.
 - Tap flames to put them out. Tap the dog before it steals from the board. Burnt meat goes to the dog.
 - Lose three guests and the night is over.
 
-Keys: `1`-`6` meat, `Q W E` sides, `Z X C V` guests, `Space` fire and dog, `P` pause, `M` sound.
+Keys: `1`-`6` meat, `Q` pita, `W E R T Y` fillings, `U` soda, `Z X C V` guests, `Space` fire and dog, `P` pause, `M` sound.
 
 ## Develop
 

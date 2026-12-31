@@ -1,6 +1,6 @@
 // HUD, order slips, menus and the first-night coach.
 import * as THREE from 'three';
-import { MEATS, SIDES, DONENESS, BURNT, TAKE_AT, HEAT, matchOrder, sideQuality, meatQuality, grade, clamp } from './rules.js';
+import { MEATS, SIDES, TOPS, meatOf, DONENESS, BURNT, TAKE_AT, HEAT, matchOrder, sideQuality, meatQuality, grade, clamp } from './rules.js';
 import { NIGHTS, ENDLESS, UPGRADES } from './levels.js';
 import { audio } from './audio.js';
 import { slotPos } from './grill.js';
@@ -11,12 +11,15 @@ const COL = { perfect: '#7ed957', good: '#ffd23e', meh: '#ff9f45', bad: '#ff4b33
 const heart = '<svg viewBox="0 0 24 22"><path d="M12 21C5 15 1 11.500 1 6.800 1 3.500 3.500 1 6.700 1 8.900 1 10.900 2.200 12 4 13.100 2.200 15.100 1 17.300 1 20.500 1 23 3.500 23 6.800 23 11.500 19 15 12 21z"/></svg>';
 const star = '<svg viewBox="0 0 24 24"><path d="M12 1.500l3.200 6.900 7.500.9-5.500 5.200 1.400 7.400L12 18.200l-6.600 3.700 1.400-7.400L1.300 9.300l7.500-.9z"/></svg>';
 
+// Each step waits for `on` and is skipped once the player has already done `until`.
 const COACH = [
-  { on: 'guest', text: 'A guest! The slip shows the order. Tap a tray to put that meat on the grill.', until: 'place' },
+  { on: 'guest', text: 'A guest! The slip shows a pita with kebab and tahini. Tap the pita basket to open a pita.', until: 'pita' },
+  { on: 'pita', text: 'Tap the tahini bowl. It goes into the pita with the ring around it.', until: 'top' },
+  { on: 'top', text: 'Now the meat. Tap the kebab tray to put it on the grill.', until: 'place' },
   { on: 'place', text: 'The ring fills as the side sears. Tap the meat to flip it when the ring reaches the green zone.', until: 'flip' },
-  { on: 'flip', text: 'Now the second side. In the green zone, tap again to move it to the board.', until: 'take' },
-  { on: 'take', text: 'Tap the guest to serve. The hotter and better the meat, the bigger the tip.', until: 'serve' },
-  { on: 'serve', text: 'Nice! The red-striped knobs set the heat. Hotter is faster, but easier to burn.', time: 9 },
+  { on: 'flip', text: 'Now the second side. In the green zone, tap again and the meat goes straight into the pita.', until: 'stuffed' },
+  { on: 'stuffed', text: 'The pita is ready. Tap the guest to serve it.', until: 'serve' },
+  { on: 'serve', text: 'Nice! Every pita must match its slip exactly. The red-striped knobs set the heat.', time: 9 },
 ];
 const ONCE = {
   flare: 'Flare-up! Fat caught fire. Tap the flames to splash water on them.',
@@ -37,7 +40,7 @@ export class UI {
     $('hearts').innerHTML = Array(n.strikes).fill(`<i>${heart}</i>`).join('');
     $('goal').innerHTML = n.goals.map((g) => `<i style="left:${(g / n.goals[2]) * 100}%">${star}</i>`).join(''); $('goal').hidden = !n.goals.length;
     $('clock').title = n.endless ? 'Time survived' : 'Time left'; this.last = {}; this.hud(game);
-    this.coach = game.nightIndex === 0 && !this.save.taught ? 0 : -1; this.tip(null);
+    this.coach = game.nightIndex === 0 && !this.save.taughtPita ? 0 : -1; this.did = new Set(); this.tip(null);
   }
   hud(game) {
     const n = game.night, L = this.last, t = n.endless ? game.time : Math.max(0, n.time - game.time), s = Math.ceil(t);
@@ -58,7 +61,8 @@ export class UI {
     if (!g.el) return;
     g.el.querySelector('.lines').innerHTML = g.lines.map((l) => {
       const d = l.doneness && l.doneness !== 'medium' ? `<em class="${l.doneness}">${DONENESS[l.doneness].label}</em>` : '';
-      return `<span class="line${l.done ? ' done' : ''}"><img alt="${(MEATS[l.type] || SIDES[l.type]).name}" src="${this.icons[l.type]}">${d}</span>`;
+      const name = l.type === 'pita' ? `Pita with ${[MEATS[l.meat], ...l.fill.map((t) => TOPS[t])].map((x) => x.name).join(', ')}` : (MEATS[l.type] || SIDES[l.type]).name;
+      return `<span class="line ${l.type}${l.done ? ' done' : ''}"><img alt="${name}" src="${this.icons(l)}">${l.type === 'pita' ? `<small>${MEATS[l.meat].name}</small><span class="fill">${l.fill.map((t) => `<i class="${t}"></i><span>${TOPS[t].name}<br></span>`).join('')}</span>` : ''}${d}</span>`;
     }).join('');
   }
   dropGuest(g, delay = 0) { const e = g.el; if (!e || g.dropped) return; g.dropped = true; e.disabled = true; setTimeout(() => { e.classList.add('out'); setTimeout(() => { e.remove(); g.el = null; }, 250); }, delay); if (!delay) { e.remove(); g.el = null; } }
@@ -72,8 +76,8 @@ export class UI {
   tip(text, time) { const c = $('coach'); clearTimeout(this.tipT); c.classList.toggle('on', !!text); if (text) c.textContent = text; if (time) this.tipT = setTimeout(() => this.tip(null), time * 1000); }
   event(name) {
     if (this.coach >= 0) {
-      const next = COACH[this.coach];
-      if (next && next.on === name) { this.tip(next.text, next.time); this.coach++; if (this.coach === COACH.length) { this.save.taught = true; this.store(); this.coach = -1; } }
+      this.did.add(name); const i = COACH.findIndex((c) => !this.did.has(c.until)), c = COACH[i];
+      if (this.did.has(c.on) && this.coach !== i + 1) { this.coach = i + 1; this.tip(c.text, c.time); if (c.time) { this.save.taughtPita = true; this.store(); this.coach = -1; } }
     }
     if (ONCE[name] && !this.seen.has(name)) { this.seen.add(name); this.tip(ONCE[name], 6); }
   }
@@ -103,7 +107,9 @@ export class UI {
       else { const q = grade(sideQuality(o, 1, win)).id; c.beginPath(); c.arc(x + R * 0.8, y - R * 0.55, R * 0.2, 0, TAU); c.fillStyle = COL[q]; c.fill(); c.lineWidth = 1.5; c.strokeStyle = '#120d0a'; c.stroke(); if (s > 1 - win) { y -= R * 0.72; disc(c, x, y, R * 0.42); c.strokeStyle = '#fff'; c.lineWidth = R * 0.11; const r = R * 0.22; c.beginPath(); c.moveTo(x, y + r); c.lineTo(x, y - r); c.moveTo(x - r * 0.7, y - r * 0.25); c.lineTo(x, y - r); c.lineTo(x + r * 0.7, y - r * 0.25); c.stroke(); } }
     });
     game.board.forEach((it) => {
-      if (!it || it.side || it.busy) return; const p = this.project(it.mesh.position), m = MEATS[it.type], avg = (it.sear[0] + it.sear[1]) / 2;
+      if (!it || it.busy) return; const p = this.project(it.mesh.position), pita = it.type === 'pita';
+      if (pita && it === game.pita) { c.beginPath(); c.ellipse(p.x, p.y, R * 1.3, R * 0.85, 0, 0, TAU); c.lineWidth = 2.5; c.strokeStyle = '#ffd98a'; c.stroke(); }
+      it = meatOf(it); if (!it || it.busy) return; const m = MEATS[it.type], avg = (it.sear[0] + it.sear[1]) / 2;
       let d = 'medium'; if (m.beef) d = avg < 0.88 ? 'rare' : avg > 1.14 ? 'well' : 'medium';
       const q = meatQuality(it, { doneness: d }, win), txt = m.beef && (game.night.doneness || game.night.types.savta) ? DONENESS[d].label : ''; const y = p.y + R * 1.05;
       c.font = `500 ${Math.max(10, R * 0.55)}px Rubik,sans-serif`; const w = txt ? c.measureText(txt).width + R * 1.25 : R * 0.9; c.fillStyle = 'rgba(12,9,8,.8)'; c.beginPath(); c.roundRect(p.x - w / 2, y - R * 0.42, w, R * 0.84, R * 0.42); c.fill();
@@ -141,7 +147,7 @@ export class UI {
       return `<button type="button" class="night" data-i="${i}" ${locked ? 'disabled' : ''}><b>${n.title}</b><span>${locked ? 'Locked' : n.endless ? (S.best ? `Best ₪${S.best}` : 'No limit') : [1, 2, 3].map((k) => `<i class="${st >= k ? 'on' : ''}">${star}</i>`).join('')}</span></button>`;
     }).join('');
     $('shop').innerHTML = UPGRADES.map((u) => `<button type="button" class="up${S.up[u.id] ? ' own' : ''}" data-id="${u.id}" ${S.up[u.id] || S.cash < u.cost ? 'disabled' : ''}><b>${u.name}</b><span>${u.text}</span><em>${S.up[u.id] ? 'Owned' : `₪${u.cost}`}</em></button>`).join('');
-    $('cash').textContent = `₪${S.cash}`; const next = Math.min(S.unlocked, NIGHTS.length); $('play').textContent = S.taught ? `Play ${nights[next].title}` : 'Light the grill'; $('play').dataset.i = next; $('intro').textContent = nights[next].text;
+    $('cash').textContent = `₪${S.cash}`; const next = Math.min(S.unlocked, NIGHTS.length); $('play').textContent = S.taughtPita ? `Play ${nights[next].title}` : 'Light the grill'; $('play').dataset.i = next; $('intro').textContent = nights[next].text;
     this.show('menu');
   }
   result(game, stars, survived) {
