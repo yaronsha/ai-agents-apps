@@ -12,6 +12,8 @@ export default defineConfig({
       srcDir: "src",
       filename: "sw.ts",
       registerType: "autoUpdate",
+      // Behind Cloudflare Access the manifest needs the sign-in cookie, or the app can't be installed.
+      useCredentials: true,
       injectManifest: { globPatterns: ["**/*.{js,css,html,svg,png,webmanifest,woff2}"] },
       manifest: {
         name: "פלרמו 2027",
@@ -19,6 +21,8 @@ export default defineConfig({
         lang: "he",
         dir: "rtl",
         start_url: "/",
+        // Lists itself, so navigator.getInstalledRelatedApps() can tell a browser tab it is installed.
+        related_applications: [{ platform: "webapp", url: "/manifest.webmanifest" }],
         display: "standalone",
         background_color: "#e8eef5",
         theme_color: "#e8eef5",

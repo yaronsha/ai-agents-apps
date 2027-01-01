@@ -191,6 +191,7 @@ export function Today({
 
   return (
     <>
+      <InstallPrompt {...installCard} />
       <header className="day-head">
         <div className="eyebrow">
           יום {dayNumber} · {dayLabel(date)}
@@ -217,7 +218,7 @@ export function Today({
         </button>
       )}
       {/* One card at a time: install first, then push (better asked from the installed app). */}
-      {installCard.show ? <InstallPrompt {...installCard} /> : <PushPrompt />}
+      {!installCard.mode && <PushPrompt />}
 
       {localDate(new Date()) < trip.days[0].date && (
         <section className="card pre-trip">

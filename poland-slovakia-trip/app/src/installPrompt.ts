@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 /** Chrome's install event; not in the DOM typings yet. */
 interface BeforeInstallPromptEvent extends Event {
@@ -6,43 +6,99 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
-/** After "not now", the install card stays away this long. */
-export const INSTALL_SNOOZE_MS = 7 * 24 * 60 * 60_000;
+/** After "not now", the install button stays away this long. */
+export const INSTALL_SNOOZE_MS = 24 * 60 * 60_000;
+/** Chrome's offer normally comes within a second or two; after this the button explains the menu instead. */
+const OFFER_WAIT_MS = 4000;
 const DISMISS_KEY = "trip.installPromptDismissedAt";
+const INSTALLED_KEY = "trip.installed";
 
-let deferred: BeforeInstallPromptEvent | null = null;
-const listeners = new Set<() => void>();
-const notify = () => listeners.forEach((l) => l());
+/** "prompt": one tap opens Chrome's install dialog. "manual": the button explains the browser menu. */
+export type InstallMode = "prompt" | "manual" | null;
 
-/**
- * Only Chrome on Android gets the install button. Chrome fires the event once, early, often
- * before React has drawn anything, so it is caught here when the module loads.
- */
 export const isAndroid = (ua: string) => /Android/i.test(ua);
 
-if (typeof window !== "undefined" && isAndroid(navigator.userAgent)) {
+/** What the install button should do, or null when there is nothing to install or it is already installed. */
+export function installMode(o: {
+  android: boolean;
+  /** Running as the installed app, not in a browser tab. */
+  standalone: boolean;
+  /** Chrome reports the app as installed on this phone. */
+  installed: boolean;
+  /** The app was installed from, or opened on, this phone before. It may have been removed since. */
+  installedBefore: boolean;
+  /** Chrome offers to install; it never does while the app is installed. */
+  offered: boolean;
+  /** Chrome had its chance to offer. */
+  waited: boolean;
+  dismissedAt: number | null;
+  now: number;
+}): InstallMode {
+  if (!o.android || o.standalone || o.installed) return null;
+  if (o.dismissedAt !== null && o.now - o.dismissedAt < INSTALL_SNOOZE_MS) return null;
+  if (o.offered) return "prompt";
+  return o.waited && !o.installedBefore ? "manual" : null;
+}
+
+const read = (key: string): string | null => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+const write = (key: string, value: string) => {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* private mode: nothing is remembered */
+  }
+};
+
+const android = typeof window !== "undefined" && isAndroid(navigator.userAgent);
+const standalone = android && !window.matchMedia("(display-mode: browser)").matches;
+let deferred: BeforeInstallPromptEvent | null = null;
+let installed = false;
+let waited = false;
+let version = 0;
+const listeners = new Set<() => void>();
+const notify = () => {
+  version++;
+  listeners.forEach((l) => l());
+};
+
+// Chrome fires its event once, early, often before React has drawn anything, so it is caught here
+// when the module loads.
+if (android) {
+  // The installed app shares its storage with the browser, so a later visit in a tab knows about it.
+  if (standalone) write(INSTALLED_KEY, "1");
   window.addEventListener("beforeinstallprompt", (e) => {
-    // Keep Chrome's own mini-infobar away; the card offers it instead.
+    // Keep Chrome's own mini-infobar away; the button offers it instead.
     e.preventDefault();
     deferred = e as BeforeInstallPromptEvent;
     notify();
   });
   window.addEventListener("appinstalled", () => {
     deferred = null;
+    installed = true;
+    write(INSTALLED_KEY, "1");
     notify();
   });
+  setTimeout(() => {
+    waited = true;
+    notify();
+  }, OFFER_WAIT_MS);
 }
 
-export function showInstallCard(o: { available: boolean; dismissedAt: number | null; now: number }): boolean {
-  if (!o.available) return false;
-  return o.dismissedAt === null || o.now - o.dismissedAt >= INSTALL_SNOOZE_MS;
-}
-
-function dismissedAt(): number | null {
+/** Asks Chrome directly; it answers for this app because the manifest lists itself in related_applications. */
+async function checkInstalled() {
+  const nav = navigator as Navigator & { getInstalledRelatedApps?: () => Promise<unknown[]> };
   try {
-    return Number(localStorage.getItem(DISMISS_KEY)) || null;
+    if (!(await nav.getInstalledRelatedApps?.())?.length) return;
+    installed = true;
+    notify();
   } catch {
-    return null;
+    /* not supported here; the other signs decide */
   }
 }
 
@@ -51,35 +107,45 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
-/** Whether the install card should show now, plus its two actions. */
+/** What the install button should do now, plus its two actions. */
 export function useInstallPrompt() {
-  const available = useSyncExternalStore(subscribe, () => deferred !== null);
-  const [dismissed, setDismissed] = useState(dismissedAt);
-  const show = showInstallCard({ available, dismissedAt: dismissed, now: Date.now() });
+  useSyncExternalStore(subscribe, () => version);
+  const [dismissedAt, setDismissedAt] = useState(() => Number(read(DISMISS_KEY)) || null);
+  useEffect(() => {
+    if (android) checkInstalled();
+  }, []);
 
-  const snooze = () => {
-    try {
-      localStorage.setItem(DISMISS_KEY, String(Date.now()));
-    } catch {
-      /* private mode: the card just comes back next time */
-    }
-    setDismissed(Date.now());
+  const mode = installMode({
+    android,
+    standalone,
+    installed,
+    installedBefore: read(INSTALLED_KEY) !== null,
+    offered: deferred !== null,
+    waited,
+    dismissedAt,
+    now: Date.now(),
+  });
+
+  const dismiss = () => {
+    write(DISMISS_KEY, String(Date.now()));
+    setDismissedAt(Date.now());
   };
 
   const install = async () => {
     const e = deferred;
     if (!e) return;
-    // Chrome allows prompt() once per event; the next one comes on a later page load.
-    deferred = null;
-    notify();
     try {
       await e.prompt();
-      // Cancelling Chrome's dialog counts as "not now", or the card would return every launch.
-      if ((await e.userChoice).outcome === "dismissed") snooze();
+      const { outcome } = await e.userChoice;
+      // Installing takes a few seconds; don't fall back to the menu steps meanwhile.
+      if (outcome === "accepted") installed = true;
     } catch {
-      /* Chrome refused to show the dialog; the card comes back with the next event */
+      /* Chrome refused to show the dialog; the button explains the menu instead */
     }
+    // Chrome allows prompt() once per event, and may send a new event after a cancel.
+    if (deferred === e) deferred = null;
+    notify();
   };
 
-  return { show, install, dismiss: snooze };
+  return { mode, install, dismiss };
 }
