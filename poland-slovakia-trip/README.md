@@ -47,30 +47,22 @@ npm install
 npm test
 ```
 
-### 1. Worker
+### 1. Cloudflare and the secrets
 
-```bash
-cd worker
-npx wrangler login
-npx wrangler kv namespace create TRIP_KV      # put the id it prints in wrangler.toml
-npm run vapid                                # prints a public key and a private JWK
-```
+`scripts/deploy.mjs` does the Cloudflare work: it creates the KV namespace, the push keys and the Pages project when they are missing, then deploys the worker and the app. GitHub Actions runs it, and every run is safe to repeat.
 
-Put the public key in `VAPID_PUBLIC_KEY` in `wrangler.toml`, then set the secrets:
+Repository secrets it needs (Settings → Secrets and variables → Actions):
 
-```bash
-npx wrangler secret put APP_TOKEN            # any shared code; you type it into the app once
-npx wrangler secret put VAPID_PRIVATE_JWK    # the JSON line from npm run vapid
-npx wrangler secret put VAPID_CONTACT        # optional, mailto:you@example.com (a secret so it stays out of git)
-npx wrangler secret put ANTHROPIC_API_KEY    # optional, when AI_PROVIDER = "claude"
-npx wrangler secret put OPENAI_API_KEY       # optional, when AI_PROVIDER = "openai"
-npx wrangler secret put GOOGLE_MAPS_KEY      # optional, Routes API enabled
-npx wrangler secret put RAPIDAPI_KEY         # optional, subscribed to AeroDataBox
-npx wrangler secret put HEARTBEAT_URL        # optional, a healthchecks.io ping URL: emails when the cron stops
-npm run deploy
-```
+| Secret | Value |
+| --- | --- |
+| `POLAND_SLOVAKIA_TRIP_PRIVATE_JSON` | The full contents of the real `trip-private.json` |
+| `POLAND_SLOVAKIA_APP_TOKEN` | An access code, at least 12 characters; each traveller types it into the app once |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Shared with the other trip apps. The token needs Workers Scripts: Edit, Workers KV Storage: Edit and Cloudflare Pages: Edit |
+| `OPENAI_API_KEY`, `GOOGLE_MAPS_KEY`, `RAPIDAPI_KEY` | Optional: news and "re-plan for me", drive times, flight status |
 
-For local development put the same values in `worker/.dev.vars` and run `npm run dev:worker` from `poland-slovakia-trip/`.
+Optional worker secrets, set with `npx wrangler secret put NAME` in `worker/` or in the dashboard: `ANTHROPIC_API_KEY` (with `AI_PROVIDER = "claude"`), `VAPID_CONTACT` (a `mailto:` for the push services) and `HEARTBEAT_URL` (a healthchecks.io ping URL that emails when the cron stops). A deploy keeps them.
+
+For local development put `APP_TOKEN`, `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_JWK` (from `npm run vapid -w worker`) in `worker/.dev.vars` and run `npm run dev:worker` from `poland-slovakia-trip/`.
 
 ### 2. App
 
@@ -82,17 +74,7 @@ Open the site, go to **הגדרות** and tap **הפעלת התראות**, then 
 
 ### 3. Automatic deploy from main
 
-`.github/workflows/poland-slovakia-trip-deploy.yml` starts after **poland-slovakia-trip CI** (type-check, tests, lint and the simulator) passes on a push to `main`, and deploys the commit CI checked: it writes the real trip file, builds the app, then deploys the worker and the Pages project `poland-slovakia-trip-app`. A red CI deploys nothing. Other branches and pull requests never deploy. It can also be run by hand from the Actions tab, on `main` only. While `wrangler.toml` still holds a `REPLACE_WITH_` value, it stops with an error instead of deploying.
-
-Repository secrets it needs (Settings → Secrets and variables → Actions):
-
-| Secret | Value |
-| --- | --- |
-| `CLOUDFLARE_API_TOKEN` | A Cloudflare API token with Workers Scripts: Edit, Workers KV Storage: Edit and Cloudflare Pages: Edit |
-| `CLOUDFLARE_ACCOUNT_ID` | The Cloudflare account id |
-| `POLAND_SLOVAKIA_TRIP_PRIVATE_JSON` | The full contents of `shared/src/trip-private.json` |
-
-Worker secrets (`APP_TOKEN`, `VAPID_PRIVATE_JWK`, `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` and the optional keys) stay in Cloudflare; a deploy keeps them.
+`.github/workflows/poland-slovakia-trip-deploy.yml` starts after **poland-slovakia-trip CI** (type-check, tests, lint and the simulator) passes on a push to `main`, and deploys the commit CI checked. A red CI deploys nothing. Other branches and pull requests never deploy. It can also be run by hand from the Actions tab, on `main` only.
 
 ### Rolling back
 
