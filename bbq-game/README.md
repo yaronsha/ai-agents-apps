@@ -18,7 +18,7 @@ Open `play.html` in a browser. It is one self-contained file: no server, no down
 - Tap flames to put them out. Tap the dog before it steals from the board. Burnt meat goes to the dog.
 - Lose three guests and the night is over.
 
-Keys: `1`-`6` meat, `Q` pita, `A` plate, `W E R T Y` fillings, `U` soda, `Z X C V` guests, `Space` fire and dog, `P` pause, `M` sound.
+Keys: `1`-`6` meat, `Q` pita, `A` plate, `W E R T Y` fillings, `U` soda, `Z X C V` guests, `Space` fire and dog, `P` pause, `M` sound, `N` music.
 
 ## Develop
 
@@ -36,6 +36,7 @@ Needs [Bun](https://bun.sh).
 | `src/game.js` | One night: guests, grill, board, dog, flare-ups. |
 | `src/world.js`, `grill.js`, `meat.js`, `people.js` | The 3D models, all built in code. |
 | `src/ui.js`, `style.css` | HUD, order slips, menus. |
-| `src/audio.js` | Synthesised sound and music. |
+| `src/audio.js` | Synthesised sound effects. |
+| `src/music.js` | The background music: a bossa nova, played live by a small synthesised band. |
 
 There are no image or sound files. Fonts are Karantina and Rubik (SIL Open Font License).

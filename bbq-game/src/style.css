@@ -27,8 +27,9 @@ body:not([data-phase=play]):not([data-phase=pause]) #bar,body:not([data-phase=pl
 #hearts{display:flex;gap:5px}
 #hearts i{width:25px;color:var(--red);transition:.3s}
 #hearts i.off{color:#ffffff30;transform:scale(.8)}
-#stop{pointer-events:auto;width:44px;height:44px;border-radius:50%;background:#00000070;display:grid;place-items:center}
-#stop svg{width:20px}
+#stop,.icon{pointer-events:auto;width:44px;height:44px;border-radius:50%;background:#00000070;display:grid;place-items:center}
+#stop svg,.icon svg{width:20px}
+.icon{position:relative}.icon[aria-pressed=false]{color:#fff9}.icon[aria-pressed=false]::after{content:"";position:absolute;left:9px;top:21px;width:26px;height:2.500px;background:currentColor;transform:rotate(-45deg)}
 #combo{position:fixed;top:66px;left:max(16px,env(safe-area-inset-left));font-weight:700;color:#ffd23e;text-shadow:0 1px 4px #000}
 .bump{animation:bump .3s}
 
@@ -90,6 +91,7 @@ h1{font-size:clamp(40px,5vw,64px);line-height:1;margin:.22em 0 .1em;text-shadow:
 
 .panel{position:fixed;inset:0;margin:auto;width:min(480px,calc(100% - 32px));height:fit-content;max-height:calc(100% - 32px);overflow:auto;padding:26px;background:var(--paper);color:var(--ink);border-radius:8px;box-shadow:0 0 0 100vmax #0c0709a0,0 18px 60px #000;text-align:center;display:grid;gap:14px;justify-items:center}
 .panel h2{font-size:48px;line-height:.95}
+.hero .row{justify-content:flex-start;margin-top:18px}.hero .row button{background:#0000008c;color:#fff}
 .row{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
 .row button{min-height:44px;padding:10px 16px;border-radius:5px;background:#e0cfae}.row button:hover{background:#d3bf98}
 .keys{width:100%;text-align:left;font-size:14.500px}.keys div{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-top:1px solid #0000001f}.keys dd{font-weight:700;white-space:nowrap}

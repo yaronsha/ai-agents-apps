@@ -1,25 +1,31 @@
-// Every sound is synthesised: sizzle, flames, bells, the dog, and a small darbuka-and-oud band.
-let ac, master, music, sfx, noise, sizzleGain, fireGain, timer = 0, beat = 0, nextT = 0, plucks = {};
-export const audio = { muted: false, musicOn: true, start, setMuted, setSizzle, setMusic, play };
+// Every sound is synthesised: sizzle, flames, bells and the dog. The music is in music.js.
+import { makeBand } from './music.js';
+
+let ac, master, music, sfx, noise, sizzleGain, fireGain, band, beat = 0, nextT = 0, key = 0, pace = 104, level = 1;
+const MUSIC = 0.3;
+export const audio = { muted: false, musicOn: true, start, setMuted, setMusicOn, setSizzle, setMusic, song, play };
 
 function start() {
   if (ac) { ac.resume?.(); return; }
   const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
-  ac = new C(); master = ac.createGain(); master.gain.value = audio.muted ? 0 : 0.8;
+  ac = new C(); master = ac.createGain(); master.gain.value = 0.8;
   const comp = ac.createDynamicsCompressor(); master.connect(comp).connect(ac.destination);
-  music = ac.createGain(); music.gain.value = 0.2; music.connect(master);
-  sfx = ac.createGain(); sfx.gain.value = 0.75; sfx.connect(master);
+  music = ac.createGain(); music.gain.value = audio.musicOn ? level * MUSIC : 0; music.connect(master);
+  sfx = ac.createGain(); sfx.gain.value = audio.muted ? 0 : 0.75; sfx.connect(master);
   noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
   const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   // sizzle: bright noise with random crackle
   const cr = ac.createBuffer(1, ac.sampleRate * 3, ac.sampleRate), c = cr.getChannelData(0); let e = 0;
   for (let i = 0; i < c.length; i++) { if (Math.random() < 0.0011) e = 0.4 + Math.random() * 0.6; e *= 0.993; c[i] = (Math.random() * 2 - 1) * (0.13 + e); }
   sizzleGain = loop(cr, 'highpass', 3200); fireGain = loop(noise, 'lowpass', 260); fireGain.gain.value = 0.05;
-  nextT = ac.currentTime + 0.1; timer = setInterval(band, 90);
+  nextT = ac.currentTime + 0.1; band = makeBand(ac, music); setInterval(schedule, 90);
 }
 function loop(buf, type, f) { const s = ac.createBufferSource(), q = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = buf; s.loop = true; q.type = type; q.frequency.value = f; g.gain.value = 0; s.connect(q).connect(g).connect(sfx); s.start(); return g; }
-function setMuted(m) { audio.muted = m; if (ac) master.gain.setTargetAtTime(m ? 0 : 0.8, ac.currentTime, 0.05); }
-function setMusic(level) { if (ac) music.gain.setTargetAtTime(audio.musicOn ? level : 0, ac.currentTime, 0.4); }
+// Sound effects and music are switched separately.
+function setMuted(m) { audio.muted = m; if (ac) sfx.gain.setTargetAtTime(m ? 0 : 0.75, ac.currentTime, 0.05); }
+function setMusicOn(on) { audio.musicOn = on; if (ac) music.gain.setTargetAtTime(on ? level * MUSIC : 0, ac.currentTime, 0.08); }
+/** How present the music is: 1 in play, less behind a menu. */
+function setMusic(k) { level = k; if (ac && audio.musicOn) music.gain.setTargetAtTime(k * MUSIC, ac.currentTime, 0.4); }
 function setSizzle(k, fire) { if (!ac) return; sizzleGain.gain.setTargetAtTime(Math.min(0.42, k * 0.075), ac.currentTime, 0.15); fireGain.gain.setTargetAtTime(0.05 + fire * 0.3, ac.currentTime, 0.2); }
 
 function tone(f, t, dur, { type = 'sine', v = 0.3, to = f, out = sfx, a = 0.005 } = {}) {
@@ -54,27 +60,10 @@ function play(n, x = 0) {
   }
 }
 
-// Karplus-Strong string
-function pluck(f) {
-  if (plucks[f]) return plucks[f];
-  const sr = ac.sampleRate, b = ac.createBuffer(1, sr * 1.3, sr), d = b.getChannelData(0), N = Math.round(sr / f), r = new Float32Array(N).map(() => Math.random() * 2 - 1);
-  for (let i = 0; i < d.length; i++) { const j = i % N; d[i] = r[j]; r[j] = (r[j] + r[(j + 1) % N]) * 0.4972; }
-  return (plucks[f] = b);
-}
-const HIJAZ = [0, 1, 4, 5, 7, 8, 10, 12, 13, 16];
-const TUNE = [
-  [4, -1, 3, 4, 5, 4, 3, -1, 2, -1, 3, 2, 1, -1, 0, -1], [0, -1, 1, 2, 3, -1, 4, -1, 5, 4, 3, 2, 3, -1, -1, -1],
-  [7, -1, 6, 5, 4, -1, 5, 4, 3, -1, 4, 3, 2, 1, 0, -1], [4, 4, 5, 4, 3, 2, 3, -1, 2, 2, 3, 2, 1, -1, 0, -1],
-];
-function band() {
-  if (!audio.musicOn || audio.muted) { nextT = ac.currentTime + 0.1; return; }
-  const st = 60 / 104 / 2;
-  while (nextT < ac.currentTime + 0.25) {
-    const i = beat % 16, bar = (beat / 16) | 0, t = nextT;
-    const dr = ['D', 't', 'T', 't', 'T', 't', 'D', 't', 'D', 't', 'T', 't', 'T', 't', 't', 'T'][i];
-    if (dr === 'D') tone(120, t, 0.2, { v: 0.75, to: 58, out: music }); else burst(t, dr === 'T' ? 0.07 : 0.03, 2600, { v: dr === 'T' ? 0.45 : 0.12, q: 2, out: music });
-    if (i % 8 === 0) tone(73.4 * 2 ** ([0, 0, 5, 0][bar % 4] / 12), t, 0.55, { type: 'triangle', v: 0.55, out: music });
-    if (bar % 8 > 1) { const n = TUNE[bar % 4][i]; if (n >= 0) { const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = pluck(293.66 * 2 ** (HIJAZ[n] / 12)); g.gain.value = 0.55; s.connect(g).connect(music); s.start(t); } }
-    nextT += st; beat++;
-  }
+/** Each night starts the song from the top, in its own key and at its own pace. */
+function song(i) { key = [0, 2, -3, 3, -1, 1, -2][i % 7]; pace = [104, 108, 102, 112, 108, 110, 114][i % 7]; beat = 0; if (ac) nextT = Math.max(nextT, ac.currentTime + 0.4); }
+function schedule() {
+  const st = 30 / pace, now = ac.currentTime;
+  if (!audio.musicOn || document.hidden || nextT < now) { nextT = Math.max(nextT, now + 0.1); if (!audio.musicOn || document.hidden) return; }
+  while (nextT < now + 0.3) { band(beat++, nextT, st, key); nextT += st; }
 }

@@ -15,7 +15,7 @@
 <header id="bar">
   <div id="till"><strong id="money">₪0</strong><div id="track"><div id="fill"></div><div id="goal"></div></div></div>
   <strong id="clock">0:00</strong>
-  <div id="right"><div id="hearts" aria-label="Guests you can still lose"></div><button type="button" id="stop" aria-label="Pause"><svg viewBox="0 0 20 20"><path d="M5 3h3.500v14H5zM11.500 3H15v14h-3.500z"/></svg></button></div>
+  <div id="right"><div id="hearts" aria-label="Guests you can still lose"></div><button type="button" class="music icon" aria-label="Music"><svg viewBox="0 0 20 20"><path d="M7 3l10-2v12.500a2.800 2.300 0 1 1-2-2.200V5L9 6.200v9.300a2.800 2.300 0 1 1-2-2.200z"/></svg></button><button type="button" id="stop" aria-label="Pause"><svg viewBox="0 0 20 20"><path d="M5 3h3.500v14H5zM11.500 3H15v14h-3.500z"/></svg></button></div>
 </header>
 <p id="combo" aria-live="polite"></p>
 <p id="toast" role="status"></p>
@@ -26,6 +26,7 @@
     <h1>Balcony BBQ</h1>
     <p id="intro"></p>
     <button type="button" id="play" class="main" data-i="0">Light the grill</button>
+    <div class="row"><button type="button" class="music">Music on</button><button type="button" class="sound">Sound on</button></div>
   </div>
   <div class="cards">
     <h2>Nights</h2>
@@ -38,10 +39,12 @@
   <h2>Paused</h2>
   <button type="button" id="resume" class="main">Keep grilling</button>
   <div class="row"><button type="button" id="restart">Restart night</button><button type="button" id="quit">Leave to menu</button></div>
-  <div class="row"><button type="button" id="sound">Sound on</button><button type="button" id="quality">Graphics: full</button></div>
+  <div class="row"><button type="button" class="music">Music on</button><button type="button" class="sound">Sound on</button></div>
+  <div class="row"><button type="button" id="quality">Graphics: full</button></div>
   <dl class="keys">
     <div><dt>Meat trays</dt><dd>1 to 6</dd></div><div><dt>Pita, plate, soda</dt><dd>Q A U</dd></div><div><dt>Tahini and salads</dt><dd>W E R T Y</dd></div>
     <div><dt>Serve a guest, left to right</dt><dd>Z X C V</dd></div><div><dt>Put out fire, shoo the dog</dt><dd>Space</dd></div>
+    <div><dt>Music, sound</dt><dd>N, M</dd></div>
     <div><dt>Move a piece to another burner</dt><dd>Drag it</dd></div><div><dt>Change the heat</dt><dd>Tap or drag a knob</dd></div>
   </dl>
 </section>

@@ -143,7 +143,7 @@ async function boot() {
   }
   addEventListener('keydown', (e) => {
     if (e.repeat || e.ctrlKey || e.metaKey) return; const k = e.key.toLowerCase();
-    if (k === 'm') return mute(); if ((k === 'escape' || k === 'p') && game.phase === 'play') return pause(!paused); if (game.phase !== 'play' || paused) return;
+    if (k === 'm') return mute(); if (k === 'n') return tune(); if ((k === 'escape' || k === 'p') && game.phase === 'play') return pause(!paused); if (game.phase !== 'play' || paused) return;
     const m = Object.keys(MEATS).find((t) => MEATS[t].key === k), s = Object.keys(SIDES).find((t) => SIDES[t].key === k), o = Object.keys(TOPS).find((t) => TOPS[t].key === k), g = 'zxcv'.indexOf(k);
     if (m && game.night.meats.includes(m)) game.place(m, undefined, trayPos(m)); else if (s && game.night.sides.includes(s)) game.addSide(s, trayPos(s)); else if (o && game.night.tops.includes(o)) game.addTop(o, trayPos(o)); else if (g >= 0) game.serve(game.guests.find((q) => q.i === g));
     else if (k === ' ') { e.preventDefault(); const f = game.flares.findIndex((x) => x > 0); if (f >= 0) game.douse(f); else if (game.dogState.s === 'beg' || game.dogState.s === 'come') game.shoo(); }
@@ -151,16 +151,19 @@ async function boot() {
 
   // ---- screens ----
   let paused = false;
-  const pause = (on) => { paused = on; if (on) { ui.show('pause'); document.body.dataset.phase = 'pause'; audio.setSizzle(0, 0); audio.setMusic(0.07); $('resume').focus(); } else { ui.show(''); document.body.dataset.phase = 'play'; audio.setMusic(0.2); } };
-  const mute = () => { save.muted = !audio.muted; audio.setMuted(save.muted); store(); $('sound').textContent = save.muted ? 'Sound off' : 'Sound on'; $('sound').setAttribute('aria-pressed', !save.muted); };
-  audio.muted = save.muted; $('sound').textContent = save.muted ? 'Sound off' : 'Sound on';
-  function begin(i) { audio.start(); audio.play('click'); audio.setMusic(0.2); paused = false; const n = i >= NIGHTS.length ? ENDLESS : NIGHTS[i]; game.nightIndex = i; layStock(n); ui.show(''); game.start(n); size(); ui.toast(n.title); if (W < 600 && H > W) ui.tip('Turn your phone sideways for a bigger grill.', 5); }
+  const pause = (on) => { paused = on; if (on) { ui.show('pause'); document.body.dataset.phase = 'pause'; audio.setSizzle(0, 0); audio.setMusic(0.4); $('resume').focus(); } else { ui.show(''); document.body.dataset.phase = 'play'; audio.setMusic(1); } };
+  const switches = () => { for (const [cls, name, on] of [['music', 'Music', save.music], ['sound', 'Sound', !save.muted]]) document.querySelectorAll(`.${cls}`).forEach((b) => { if (!b.firstElementChild) b.textContent = `${name} ${on ? 'on' : 'off'}`; b.setAttribute('aria-pressed', on); }); };
+  const mute = () => { save.muted = !save.muted; audio.setMuted(save.muted); store(); switches(); }, tune = () => { save.music = !save.music; audio.start(); audio.setMusicOn(save.music); store(); switches(); };
+  // Someone who had switched everything off before there were two switches gets no music either.
+  save.music ??= !save.muted; audio.muted = save.muted; audio.musicOn = save.music; switches();
+  function begin(i) { audio.start(); audio.play('click'); audio.setMusic(1); paused = false; const n = i >= NIGHTS.length ? ENDLESS : NIGHTS[i]; game.nightIndex = i; audio.song(i); layStock(n); ui.show(''); game.start(n); size(); ui.toast(n.title); if (W < 600 && H > W) ui.tip('Turn your phone sideways for a bigger grill.', 5); }
   function toMenu() { game.clear(); game.phase = 'menu'; paused = false; ui.menu(); crowd(); }
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
     if (b.dataset.id) { const u = UPGRADES.find((x) => x.id === b.dataset.id); if (save.cash >= u.cost && !save.up[u.id]) { save.cash -= u.cost; save.up[u.id] = true; store(); audio.start(); audio.play('serve'); world.apply(save.up); ui.menu(); } return; }
+    if (b.classList.contains('music')) return tune(); if (b.classList.contains('sound')) return mute();
     if (b.dataset.i) return begin(+b.dataset.i);
-    ({ resume: () => pause(false), stop: () => pause(true), quit: toMenu, home: toMenu, restart: () => begin(game.nightIndex), sound: mute, quality: () => { tier = tier === 2 ? 0 : 2; save.quality = tier === 2 ? 'low' : 'auto'; store(); size(); label(); } })[b.id]?.();
+    ({ resume: () => pause(false), stop: () => pause(true), quit: toMenu, home: toMenu, restart: () => begin(game.nightIndex), quality: () => { tier = tier === 2 ? 0 : 2; save.quality = tier === 2 ? 'low' : 'auto'; store(); size(); label(); } })[b.id]?.();
   });
   const label = () => ($('quality').textContent = tier === 2 ? 'Graphics: fast' : 'Graphics: full'); label();
   document.addEventListener('visibilitychange', () => { if (document.hidden && game.phase === 'play' && !paused) pause(true); });
