@@ -1,0 +1,22 @@
+{
+  "name": "שביתת רכבות ביום של צ'פאלו",
+  "description": "Friday to Sunday morning. Friday's known regional train strike must be only a note, since Friday goes by bus. At 15:00 the ministry publishes a national rail strike for Sunday, the train day. A tram strike in Milan and a cancelled strike must be ignored. Expect a warning on Sunday and one push on Saturday at 10:00.",
+  "start": "2027-01-29T08:00",
+  "end": "2027-01-31T09:00",
+  "events": [
+    {"at": "2027-01-29T12:00", "strike": {"title": "Sciopero trasporto pubblico locale - Lombardia", "description": "Settore: Trasporto pubblico locale. Regione: Lombardia, Milano. Data inizio: 31/01/2027. 24 ore"}, "note": "A Milan transport strike (should be ignored)"},
+    {"at": "2027-01-29T12:00", "strike": {"title": "Sciopero aereo REVOCATO", "description": "Settore: Aereo. Rilevanza: Nazionale. Data inizio: 01/02/2027. REVOCATO"}, "note": "A cancelled air strike (should be ignored)"},
+    {"at": "2027-01-29T15:00", "strike": {"title": "Sciopero ferroviario nazionale", "description": "Settore: Ferroviario. Rilevanza: Nazionale. Data proclamazione: 15/01/2027. Data inizio: 31/01/2027. Dalle ore 09:01 alle ore 17:01"}}
+  ],
+  "expect": [
+    {"alert": "strike:2027-01-29:train:fyi", "by": "2027-01-29T08:00", "severity": "info"},
+    {"noAlert": "strike:2027-01-31", "before": "2027-01-29T15:00"},
+    {"alert": "strike:2027-01-31:train", "by": "2027-01-29T17:00", "severity": "warning"},
+    {"noAlert": "strike:2027-01-31:bus"},
+    {"noAlert": "strike:2027-02-01"},
+    {"push": "שביתת רכבות בין 09:01 ל-17:01", "after": "2027-01-30T10:00", "before": "2027-01-30T10:00"},
+    {"day": "2027-01-31", "status": "yellow"},
+    {"maxPushes": 14}
+  ],
+  "screen": ["שביתת רכבות"]
+}

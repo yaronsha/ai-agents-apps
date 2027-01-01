@@ -70,6 +70,35 @@ The whole app assumes one fixed offset, UTC+7, no daylight saving.
 | `.github/workflows/thailand-trip-*.yml` | Paths, names, `PAGES_PROJECT`. New files per app (owner pastes them). |
 | `package.json`, `CLAUDE.md`, `README.md` | Names and the trip description. |
 
+## What the second trip needed (Palermo)
+
+A city trip in Europe with trains, buses and no driver. What the Thailand code had no place for, and
+where `palermo-trip/` has it now:
+
+| Need | Where |
+| --- | --- |
+| A day with several plans, picked by the forecast | `Day.variants`, `applyChoices` in `shared/src/trip.ts`, `PlanPicker` in `Today.tsx`. Forecasts and place checks cover every variant (`plannedStops`); alerts follow the chosen one. |
+| A choice that all phones share | `POST /api/choice` in the worker (one KV key), `app/src/choices.ts` (shows at once, keeps an unsent choice for a day). |
+| Bookings and packing before the flight | `Trip.prep`: pushed on their date until someone ticks them off. |
+| Walking, bus, train, taxi, tour | `Drive.mode`, `arriveAt` and `noteHe`. Live traffic is asked for only on taxi and bus legs. |
+| Strikes | `shared/src/strikes.ts`, `worker/src/sources/strikes.ts` (Italy's ministry list). A strike warns only on a day whose chosen plan uses that transport; otherwise it is a note. |
+| Official weather warnings | `worker/src/sources/meteoalarm.ts` (MeteoAlarm covers most of Europe: change the country slug and the regions). |
+| Wind and fog | `windAlerts` in `shared/src/rules.ts`. |
+
+Traps on the way:
+
+- **A first or last day with no stops** (a flight day). Anything that reads `day.stops[0]`, such as the
+  hospital list and the quake rule, must fall back to something else.
+- **Hebrew "in" plus a place name.** "ב" + "העיר העתיקה" is wrong; use `withPrefix`, and give stops a
+  short name before the first comma or colon.
+- **Sources nobody has seen live.** The strike and warning feeds could not be opened from the
+  cloud session, so their readers accept several shapes and are not proven. Run `check:free` from a
+  normal network before relying on a new source.
+- **Hints about the hotel.** With no driver, notes like "8 minutes from the hotel" are tempting, and
+  give the hotel away in a public repository. Write only when to leave.
+- **Closing times beat the document.** A place can close to visitors in the middle of the day
+  (Monreale's cathedral at 12:45); `placeAlerts` runs in the tests against every variant.
+
 ## Template refactor
 
 Worth doing before the second trip. The goal: a new trip is a new data folder plus keys.

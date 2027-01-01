@@ -1,0 +1,20 @@
+{
+  "name": "גשם בצ'פאלו ומעבר לתוכנית ג׳",
+  "description": "Saturday afternoon to Sunday morning. At 14:00 rain appears in Sunday's forecast for Cefalù while the chosen plan is A, the full day there. The travellers see it in the 20:00 briefing and switch to plan C at 20:30. Expect the Cefalù alerts and the train reminder to disappear, and plan C's own reminder to arrive.",
+  "start": "2027-01-30T13:00",
+  "end": "2027-01-31T11:00",
+  "events": [
+    {"at": "2027-01-30T14:00", "weather": {"stops": ["cefalu-old-town", "cefalu-coffee"], "from": "2027-01-31T08:00", "to": "2027-01-31T18:00", "preset": "heavy-rain"}},
+    {"at": "2027-01-30T20:30", "choice": {"key": "2027-01-31", "value": "c"}}
+  ],
+  "expect": [
+    {"alert": "weather:cefalu-old-town:rain", "by": "2027-01-30T15:00", "severity": "warning"},
+    {"visible": "weather:cefalu-old-town", "at": "2027-01-30T20:15"},
+    {"push": "מחר: יום בצ'פאלו", "after": "2027-01-30T20:00", "before": "2027-01-30T20:00"},
+    {"noPush": "גשם (85%"},
+    {"day": "2027-01-31", "status": "green"},
+    {"push": "תזכורת", "after": "2027-01-31T10:00", "before": "2027-01-31T10:00", "bodyNot": "הרכבת"},
+    {"maxPushes": 3}
+  ],
+  "screen": ["אין התראות ליום הזה"]
+}

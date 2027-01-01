@@ -1,0 +1,34 @@
+{
+ "d28-hotel": {
+  "routes": [
+   {
+    "duration": "3043s",
+    "staticDuration": "2871s"
+   }
+  ]
+ },
+ "d29-bus": {
+  "routes": [
+   {
+    "duration": "771s",
+    "staticDuration": "727s"
+   }
+  ]
+ },
+ "d29-back": {
+  "routes": [
+   {
+    "duration": "800s",
+    "staticDuration": "755s"
+   }
+  ]
+ },
+ "d01-airport": {
+  "routes": [
+   {
+    "duration": "3045s",
+    "staticDuration": "2873s"
+   }
+  ]
+ }
+}

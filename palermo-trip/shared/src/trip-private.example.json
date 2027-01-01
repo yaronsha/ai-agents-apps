@@ -1,0 +1,9 @@
+{
+  "lodgings": [
+    { "id": "palermo", "name": "המלון בפלרמו", "lat": 38.1190, "lng": 13.3610, "checkIn": "2027-01-28", "checkOut": "2027-02-01" }
+  ],
+  "flights": [
+    { "id": "out", "number": null, "fromIata": "TLV", "toIata": "PMO", "departLocal": null, "departUtcOffset": 2, "labelHe": "תל אביב - פלרמו" },
+    { "id": "ret", "number": null, "fromIata": "PMO", "toIata": "TLV", "departLocal": "2027-02-01T16:00", "departUtcOffset": 1, "labelHe": "פלרמו - תל אביב" }
+  ]
+}

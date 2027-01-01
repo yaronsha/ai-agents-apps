@@ -1,0 +1,82 @@
+{
+ "out": [
+  {
+   "number": "SIM 101",
+   "status": "Expected",
+   "codeshareStatus": "IsOperator",
+   "isCargo": false,
+   "departure": {
+    "airport": {
+     "iata": "TLV"
+    },
+    "scheduledTime": {
+     "utc": "2027-01-27 19:30Z",
+     "local": "2027-01-27 21:30+02:00"
+    },
+    "revisedTime": {
+     "utc": "2027-01-27 19:30Z",
+     "local": "2027-01-27 21:30+02:00"
+    },
+    "terminal": "1",
+    "gate": "4",
+    "quality": [
+     "Basic",
+     "Live"
+    ]
+   },
+   "arrival": {
+    "airport": {
+     "iata": "PMO"
+    },
+    "quality": [
+     "Basic"
+    ]
+   },
+   "airline": {
+    "name": "Simulated Air",
+    "iata": "SI",
+    "icao": "SIM"
+   }
+  }
+ ],
+ "ret": [
+  {
+   "number": "SIM 103",
+   "status": "Expected",
+   "codeshareStatus": "IsOperator",
+   "isCargo": false,
+   "departure": {
+    "airport": {
+     "iata": "PMO"
+    },
+    "scheduledTime": {
+     "utc": "2027-02-01 15:00Z",
+     "local": "2027-02-01 16:00+01:00"
+    },
+    "revisedTime": {
+     "utc": "2027-02-01 15:00Z",
+     "local": "2027-02-01 16:00+01:00"
+    },
+    "terminal": "1",
+    "gate": "4",
+    "quality": [
+     "Basic",
+     "Live"
+    ]
+   },
+   "arrival": {
+    "airport": {
+     "iata": "TLV"
+    },
+    "quality": [
+     "Basic"
+    ]
+   },
+   "airline": {
+    "name": "Simulated Air",
+    "iata": "SI",
+    "icao": "SIM"
+   }
+  }
+ ]
+}

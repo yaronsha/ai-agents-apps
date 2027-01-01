@@ -1,0 +1,17 @@
+{
+  "name": "הכנות לפני הטיסה",
+  "description": "Three and a half weeks before the trip. The preparations due on 3 January are pushed that morning, except the tour, which was already ticked off in the app. The known train strike shows as a note, and nothing else makes noise.",
+  "start": "2027-01-03T08:00",
+  "end": "2027-01-03T12:00",
+  "events": [
+    {"at": "2027-01-03T09:00", "choice": {"key": "prep:tour", "value": "done"}}
+  ],
+  "expect": [
+    {"push": "לתאם צ'ק-אין", "after": "2027-01-03T10:00", "before": "2027-01-03T10:00"},
+    {"noPush": "להזמין את הסיור"},
+    {"push": "להתקין Trenitalia", "after": "2027-01-03T10:30", "before": "2027-01-03T10:30"},
+    {"alert": "strike:2027-01-29:train:fyi", "severity": "info"},
+    {"maxPushes": 2}
+  ],
+  "screen": ["שביתת רכבות"]
+}
