@@ -94,7 +94,7 @@ async function boot() {
   const pickAt = (e) => { aimRay(e); dogHit.position.copy(dog.g.position).y = 0.55; dogHit.updateMatrixWorld(); return ray.intersectObjects([...fixed, ...hits, ...boardHits(), dogHit], false)[0]?.object.userData || null; };
   const view = $('view');
   view.addEventListener('pointerdown', (e) => {
-    if (game.phase !== 'play' || paused || e.button) return; audio.start(); const h = pickAt(e); if (!h) return; try { view.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
+    cursor = null; if (game.phase !== 'play' || paused || e.button) return; audio.start(); const h = pickAt(e); if (!h) return; try { view.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
     drag = { h, x: e.clientX, y: e.clientY, moved: false, v0: h.kind === 'knob' ? game.levels[h.i] : 0 };
   });
   view.addEventListener('pointermove', (e) => {
@@ -111,18 +111,21 @@ async function boot() {
     else if (kind === 'slot' && game.slots[i] && !game.slots[i].busy) { drag.it = game.slots[i]; drag.it.busy = true; drag.mesh = drag.it.mesh; }
     else if (kind === 'board' && game.board[i] && !game.board[i].busy && !game.board[i].meats?.some((m) => m.busy)) { drag.it = game.board[i]; drag.it.busy = true; drag.mesh = drag.it.mesh; }
   }
+  const tap = ({ kind, i }) => {
+    if (kind === 'tray') game.place(i, undefined, trayPos(i)); else if (kind === 'side') game.addSide(i, trayPos(i)); else if (kind === 'top') game.addTop(i, trayPos(i)); else if (kind === 'slot') game.tapSlot(i); else if (kind === 'board') game.tapBoard(i);
+    else if (kind === 'knob') game.setKnob(i, game.levels[i] % 5 + 1); else if (kind === 'guest') game.serve(game.guests.find((g) => g.i === i)); else if (kind === 'dog') game.shoo();
+  };
   const up = (e) => {
     const d = drag; drag = null; if (!d) return; const { kind, i } = d.h;
     if (d.moved && d.mesh) return drop(d, pickAt(e)); if (d.moved || game.phase !== 'play') return;
-    if (kind === 'tray') game.place(i, undefined, trayPos(i)); else if (kind === 'side') game.addSide(i, trayPos(i)); else if (kind === 'top') game.addTop(i, trayPos(i)); else if (kind === 'slot') game.tapSlot(i); else if (kind === 'board') game.tapBoard(i);
-    else if (kind === 'knob') game.setKnob(i, game.levels[i] % 5 + 1); else if (kind === 'guest') game.serve(game.guests.find((g) => g.i === i)); else if (kind === 'dog') game.shoo();
+    tap(d.h);
   };
   view.addEventListener('pointerup', up); view.addEventListener('pointercancel', (e) => { if (drag?.mesh) drop(drag, null); drag = null; });
   const trayPos = (t) => { const h = hits.find((x) => x.userData.i === t); return h ? h.position.clone() : new THREE.Vector3(0, 1, 0.8); };
   function drop(d, to) {
     const { kind, i } = d.h, k = to?.kind;
     if (d.temp) { const p = d.mesh.position.clone(); scene.remove(d.mesh); const b = k === 'board' ? game.board[to.i] : null;
-      if (kind === 'side') { if (k === 'board') game.addSide(i, p); return; }
+      if (kind === 'side') { if (i === 'drink') { const g = k === 'guest' && game.guests.find((q) => q.i === to.i); if (g) game.pour(p, g); } else if (k === 'board') game.addSide(i, p); return; }
       if (kind === 'top') { if (k === 'board') game.addTop(i, p, b?.meats ? b : undefined); return; }
       if (k === 'slot') game.place(i, game.slots[to.i] ? undefined : to.i, p); return; }
     const it = d.it, list = kind === 'slot' ? game.slots : game.board; it.busy = false; if (list[i] !== it) return;
@@ -136,13 +139,47 @@ async function boot() {
     }
     if (k === 'guest') { const g = game.guests.find((q) => q.i === to.i); if (g) game.serve(g, i); if (game.board[i] !== it) return; }
     if (k === 'board' && to.i !== i) { const p = game.board[to.i]; if (MEATS[it.type] && accepts(p, it.type)) { game.board[i] = null; return game.stuff(p, it); } }
-    if (k === 'dog' && it.type !== 'drink') return game.toss(i, true);
+    if (k === 'dog') return game.toss(i, true);
     if (it.side && k !== 'board' && !it.meats?.length && !it.fill?.length) { game.active = it; return game.tapBoard(i); }
     if (k === 'slot' && !it.side && !game.slots[to.i]) { game.board[i] = null; game.slots[to.i] = it; it.age = 0; it.busy = true; game.fly(it.mesh, game.meatPos(to.i, it), { dur: 0.2, arc: 0.05, scale: 1.12, done: () => { it.busy = false; audio.play('place'); } }); return; }
     game.toBoard(it, i);
   }
+  // ---- arrow keys ----
+  // The highlight moves over everything a tap would do something with. Rows from the guests down to the counter.
+  let cursor = null;
+  const box = new THREE.Box3(), corner = new THREE.Vector3();
+  const live = { slot: (i) => game.slots[i] || game.flares[i] > 0, board: (i) => game.board[i], guest: (i) => game.guests.some((g) => g.i === i && g.state === 'wait'), dog: () => game.dogState.s === 'beg' || game.dogState.s === 'come' };
+  const rowOf = ({ kind, i }, z) => (kind === 'guest' || kind === 'dog' ? 0 : kind === 'slot' && i < 6 ? 1 : kind === 'slot' || kind === 'board' ? 2 : kind === 'knob' || z < 0.7 ? 3 : 4);
+  function targets() {
+    dogHit.position.copy(dog.g.position).y = 0.55; dogHit.updateMatrixWorld();
+    return [...fixed, ...hits, ...boardHits(), dogHit].filter((m) => live[m.userData.kind]?.(m.userData.i) ?? true).map((m) => {
+      box.setFromObject(m); let l = 1e9, t = 1e9, r = -1e9, b = -1e9;
+      for (let c = 0; c < 8; c++) { const p = project(corner.set(c & 1 ? box.max.x : box.min.x, c & 2 ? box.max.y : box.min.y, c & 4 ? box.max.z : box.min.z)); l = Math.min(l, p.x); r = Math.max(r, p.x); t = Math.min(t, p.y); b = Math.max(b, p.y); }
+      return { kind: m.userData.kind, i: m.userData.i, row: rowOf(m.userData, m.position.z), x: (l + r) / 2, y: (t + b) / 2, l, t, w: r - l, h: b - t };
+    });
+  }
+  const target = (all = targets()) => cursor && all.find((a) => a.kind === cursor.kind && a.i === cursor.i);
+  function move(dx, dy) {
+    document.activeElement?.blur(); const all = targets(), at = target(all) || cursor;
+    if (!at) { cursor = all.find((a) => a.kind === 'tray'); return; }
+    const u = W / 1440, rest = all.filter((a) => a.kind !== at.kind || a.i !== at.i);
+    const best = (list, cost) => list.reduce((m, a) => (!m || cost(a) < cost(m) ? a : m), null), ahead = rest.filter((a) => (a.x - at.x) * dx > 2);
+    const to = dx ? best(ahead.filter((a) => a.row === at.row), (a) => Math.abs(a.x - at.x)) || best(ahead, (a) => Math.abs(a.x - at.x) + Math.abs(a.row - at.row) * 150 * u)
+      : best(rest.filter((a) => (a.row - at.row) * dy > 0), (a) => Math.abs(a.x - at.x) + Math.abs(a.row - at.row) * 150 * u);
+    if (to) cursor = to;
+  }
+  // The same keys walk over the buttons of a menu.
+  function moveFocus(dx, dy) {
+    const list = [...document.querySelectorAll('.screen:not([hidden]) button:not(:disabled)')].map((e) => { const r = e.getBoundingClientRect(); return { e, x: r.x + r.width / 2, y: r.y + r.height / 2 }; }), at = list.find((a) => a.e === document.activeElement);
+    if (!at) { list[0]?.e.focus(); return; }
+    const cost = (a) => { const f = (a.x - at.x) * dx + (a.y - at.y) * dy, s = Math.abs((a.x - at.x) * dy) + Math.abs((a.y - at.y) * dx); return f > 4 ? f + s * 0.6 : Infinity; };
+    const to = list.reduce((m, a) => (cost(a) < cost(m) ? a : m), at); if (cost(to) < Infinity) to.e.focus();
+  }
   addEventListener('keydown', (e) => {
-    if (e.repeat || e.ctrlKey || e.metaKey) return; const k = e.key.toLowerCase();
+    if (e.ctrlKey || e.metaKey) return; const k = e.key.toLowerCase(), dir = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k];
+    if (dir) { e.preventDefault(); return game.phase === 'play' && !paused ? move(...dir) : moveFocus(...dir); }
+    if (e.repeat) return;
+    if (k === 'enter' && game.phase === 'play' && !paused && cursor) { e.preventDefault(); if (target()) tap(cursor); return; }
     if (k === 'm') return mute(); if (k === 'n') return tune(); if ((k === 'escape' || k === 'p') && game.phase === 'play') return pause(!paused); if (game.phase !== 'play' || paused) return;
     const m = Object.keys(MEATS).find((t) => MEATS[t].key === k), s = Object.keys(SIDES).find((t) => SIDES[t].key === k), o = Object.keys(TOPS).find((t) => TOPS[t].key === k), g = 'zxcv'.indexOf(k);
     if (m && game.night.meats.includes(m)) game.place(m, undefined, trayPos(m)); else if (s && game.night.sides.includes(s)) game.addSide(s, trayPos(s)); else if (o && game.night.tops.includes(o)) game.addTop(o, trayPos(o)); else if (g >= 0) game.serve(game.guests.find((q) => q.i === g));
@@ -156,12 +193,12 @@ async function boot() {
   const mute = () => { save.muted = !save.muted; audio.setMuted(save.muted); store(); switches(); }, tune = () => { save.music = !save.music; audio.start(); audio.setMusicOn(save.music); store(); switches(); };
   // Someone who had switched everything off before there were two switches gets no music either.
   save.music ??= !save.muted; audio.muted = save.muted; audio.musicOn = save.music; switches();
-  function begin(i) { audio.start(); audio.play('click'); audio.setMusic(1); paused = false; const n = i >= NIGHTS.length ? ENDLESS : NIGHTS[i]; game.nightIndex = i; audio.song(i); layStock(n); ui.show(''); game.start(n); size(); ui.toast(n.title); if (W < 600 && H > W) ui.tip('Turn your phone sideways for a bigger grill.', 5); }
+  function begin(i) { audio.start(); audio.play('click'); audio.setMusic(1); paused = false; const n = i >= NIGHTS.length ? ENDLESS : NIGHTS[i]; game.nightIndex = i; cursor = null; audio.song(i); layStock(n); ui.show(''); game.start(n); size(); ui.toast(n.title); if (W < 600 && H > W) ui.tip('Turn your phone sideways for a bigger grill.', 5); }
   function toMenu() { game.clear(); game.phase = 'menu'; paused = false; ui.menu(); crowd(); }
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
     if (b.dataset.id) { const u = UPGRADES.find((x) => x.id === b.dataset.id); if (save.cash >= u.cost && !save.up[u.id]) { save.cash -= u.cost; save.up[u.id] = true; store(); audio.start(); audio.play('serve'); world.apply(save.up); ui.menu(); } return; }
-    if (b.classList.contains('music')) return tune(); if (b.classList.contains('sound')) return mute();
+    if (b.classList.contains('music')) { if (b.classList.contains('icon')) b.blur(); return tune(); } if (b.classList.contains('sound')) return mute();
     if (b.dataset.i) return begin(+b.dataset.i);
     ({ resume: () => pause(false), stop: () => pause(true), quit: toMenu, home: toMenu, restart: () => begin(game.nightIndex), quality: () => { tier = tier === 2 ? 0 : 2; save.quality = tier === 2 ? 'low' : 'auto'; store(); size(); label(); } })[b.id]?.();
   });
@@ -187,14 +224,14 @@ async function boot() {
     const k = 1 - Math.exp(-dt * (menu ? 1.6 : 3.4)); eye.lerp(P, k); look.lerp(v, k); camera.position.copy(eye); camera.lookAt(look);
     if (game.lastStrike && game.t - game.lastStrike < 0.35) camera.position.x += Math.sin(game.t * 70) * 0.012;
     camera.updateMatrixWorld();
-    if (!paused) ui.frame(game, dt, hover);
+    if (!paused) { ui.frame(game, dt, hover); if (cursor && game.phase === 'play') { const c = target(); if (c) { cursor = c; ui.cursor(c, t); } } }
     composer.render();
     // Step the quality down when the device cannot keep up.
     if (save.quality === 'auto' && !document.hidden && tier < 2) { frames++; if (raw > 0.03) slow++; if (frames === 150) { if (slow > 95) { tier++; size(); label(); } frames = slow = 0; } }
   }
   renderer.setAnimationLoop(frame);
   $('loading').remove(); document.body.classList.add('loaded');
-  window.bbq = { game, save, ui, begin, toMenu, frame, renderer, camera, project, get tier() { return tier; } };
+  window.bbq = { game, save, ui, begin, toMenu, frame, renderer, camera, project, get tier() { return tier; }, get cursor() { return cursor; } };
 }
 
 /** Photographs order lines for the slips, each different dish once. A small renderer of its own does it, so a new dish can be drawn mid-game. */

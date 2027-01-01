@@ -94,11 +94,10 @@ export class Game {
   }
   /** The pita or plate the next filling goes to: the chosen one, or the last one still on the board. */
   get dish() { return this.board.includes(this.active) ? this.active : this.board.findLast((b) => R.DISHES[b?.type]) || null; }
-  get orders() { return this.guests.filter((g) => g.state === 'wait').flatMap((g) => g.lines); }
-  /** Take a piece off the grill: to the dish at `to` if it fits there, to a dish that waits for it, or onto the board. */
+  /** Take a piece off the grill: into the dish at `to`, or the chosen one when no place is given. What does not fit there waits on the board. */
   take(i, to) {
-    const it = this.slots[i], at = this.board[to], p = to === undefined ? R.dishFor(it, this.board, this.orders, this.window, this.dish) : R.accepts(at, it.type) ? at : null;
-    if (p) { this.slots[i] = null; this.stuff(p, it); this.ui.event('take'); return true; }
+    const it = this.slots[i], p = to === undefined ? this.dish : this.board[to];
+    if (R.accepts(p, it.type)) { this.slots[i] = null; this.stuff(p, it); this.ui.event('take'); return true; }
     if (to === undefined || this.board[to]) to = this.board.indexOf(null);
     if (to < 0) { this.no('The board is full'); return false; }
     this.slots[i] = null; this.toBoard(it, to); audio.play('take'); this.ui.event('take'); return true;
@@ -113,6 +112,11 @@ export class Game {
     const to = this.boardPos(this.board.indexOf(p)); to.y += 0.1;
     this.fly(it.mesh, to, { dur: 0.36, arc: 0.4, scale: 0.7, done: () => { it.busy = false; p.mesh.userData.put(it.mesh, it.type); this.fx.puff(to, 0, 3); this.ui.event('stuffed'); } });
   }
+  /** Take the last piece out of a dish again. It waits on the board, as hot and as cooked as it was. */
+  unstuff(p) {
+    const to = this.board.indexOf(null); if (to < 0) return this.no('The board is full');
+    const it = p.meats.pop(); p.mesh.userData.take(this.scene); this.toBoard(it, to); audio.play('take');
+  }
   /** Add a filling to the chosen dish, or take it out again if it is already there. */
   addTop(type, from, p = this.dish) {
     if (this.phase !== 'play' || !this.night.tops.includes(type)) return;
@@ -122,21 +126,33 @@ export class Game {
     p.fill.push(type); const m = makeTop(type), to = this.boardPos(this.board.indexOf(p)); m.position.copy(from); to.y += 0.07; this.scene.add(m);
     this.fly(m, to, { dur: 0.26, arc: 0.3, kill: true, done: () => { if (p.fill.includes(type)) D.top(type); } }); this.ui.event('top');
   }
+  /** A soda goes straight to the guest who asked for it, the most impatient one first. */
+  pour(from, only) {
+    const open = (g) => g.lines.find((l) => l.type === 'drink' && !l.done), g = this.guests.filter((q) => q.state === 'wait' && open(q) && (!only || q === only)).sort((a, b) => a.patience - b.patience)[0];
+    if (!g) return this.no(only ? 'This guest did not ask for a soda' : 'Nobody is waiting for a soda');
+    const l = open(g), mesh = makeSide('drink'); l.done = true; l.quality = 1; this.soothe(g); mesh.position.copy(from); this.scene.add(mesh);
+    this.fly(mesh, g.p.g.position.clone().add(V(0, 1.05, 0.25)), { dur: 0.45, arc: 0.5, kill: true, scale: 0.7 }); audio.play('side'); this.ui.refresh(g);
+    if (g.lines.every((x) => x.done)) this.finish(g);
+  }
+  soothe(g) { g.patience = Math.min(1, g.patience + (this.save.up.speaker ? 0.17 : 0.1)); }
   addSide(type, from) {
     if (this.phase !== 'play' || !this.night.sides.includes(type)) return;
+    if (type === 'drink') return this.pour(from);
     const i = this.board.indexOf(null); if (i < 0) return this.no('The board is full');
-    const it = R.DISHES[type] ? { type, mesh: makeDish(type), side: true, meats: [], fill: [] } : { type, mesh: makeSide(type), side: true }; it.mesh.position.copy(from); this.scene.add(it.mesh); this.toBoard(it, i); audio.play('side'); if (R.DISHES[type]) { this.active = it; this.ui.event(type); }
+    const it = { type, mesh: makeDish(type), side: true, meats: [], fill: [] }; it.mesh.position.copy(from); this.scene.add(it.mesh); this.toBoard(it, i); audio.play('side'); this.active = it; this.ui.event(type);
   }
   tapBoard(i) {
-    // A soda or an empty dish goes back. A dish that is being filled becomes the chosen one. Meat goes into a dish.
-    const it = this.board[i]; if (!it || it.busy) return;
-    if (it.meats && (it !== this.dish || it.meats.length || it.fill.length)) { if (it !== this.dish) { this.active = it; audio.play('side'); } else this.ui.pop('Tap a guest to serve', it.mesh.position, 'good'); return; }
+    // A dish: the first tap chooses it, the next one takes the last piece of meat out, and an empty dish goes back.
+    // Loose meat goes into the chosen dish.
+    const it = this.board[i]; if (!isReady(it)) return;
     if (R.MEATS[it.type]) {
-      const p = R.dishFor(it, this.board, this.orders, this.window, this.dish) || [this.dish, ...this.board].find((d) => R.accepts(d, it.type));
-      if (p) { this.board[i] = null; this.stuff(p, it); return; }
-      return this.no(this.night.sides.includes('plate') ? 'Take a pita or a plate first' : 'Take a pita first');
+      const p = this.dish; if (R.accepts(p, it.type)) { this.board[i] = null; return this.stuff(p, it); }
+      return this.no(!p ? (this.night.sides.includes('plate') ? 'Take a pita or a plate first' : 'Take a pita first') : p.meats.length >= R.DISHES[p.type] ? `The chosen ${p.type} is full` : 'Steak needs a plate');
     }
-    this.board[i] = null; this.fly(it.mesh, V(1.4, 0.95, 0.85), { kill: true, scale: 0.4 }); audio.play('side');
+    if (it !== this.dish) { this.active = it; audio.play('side'); return; }
+    if (it.meats.length) return this.unstuff(it);
+    if (it.fill.length) return this.ui.pop('Tap a filling again to take it out', it.mesh.position, 'good');
+    this.board[i] = null; this.fly(it.mesh, V(0.82, 0.95, 0.82), { kill: true, scale: 0.4 }); audio.play('side');
   }
   toss(i, fromBoard = false) {
     const list = fromBoard ? this.board : this.slots, it = list[i]; if (!it) return;
@@ -170,7 +186,7 @@ export class Game {
       }
       l.done = true; l.quality = q;
       if (l.meats) { this.meats += qs.length; this.perfects += qs.filter((x) => x >= 0.9).length; }
-      g.patience = Math.min(1, g.patience + (this.save.up.speaker ? 0.17 : 0.1));
+      this.soothe(g);
       this.fly(it.mesh, at, { dur: 0.3 + n * 0.08, arc: 0.25, kill: true, scale: 0.55 });
     });
     this.ui.refresh(g); this.ui.event('serve');
@@ -232,7 +248,7 @@ export class Game {
   stepGuests(dt) {
     const calm = (this.save.up.lights ? 0.88 : 1);
     for (const g of [...this.guests]) {
-      if (g.state === 'enter') { if (this.walk(g, dt, 2.4)) { g.state = 'wait'; audio.play('bell'); this.ui.addGuest(g); this.ui.event('guest'); if (g.lines[0].type === 'plate') this.ui.event('plate-order'); } }
+      if (g.state === 'enter') { if (this.walk(g, dt, 2.4)) { g.state = 'wait'; audio.play('bell'); this.ui.addGuest(g); this.ui.event('guest'); if (g.lines[0].type === 'plate') this.ui.event('plate-order'); else if (g.lines[1]) this.ui.event('drink'); } }
       else if (g.state === 'wait') {
         this.turn(g.p.g, Math.atan2(-0.9 - g.spot.x * 0.6, 5), dt);
         g.patience -= (dt / g.max) * calm; g.sulk -= dt;

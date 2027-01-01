@@ -14,7 +14,7 @@ const star = '<svg viewBox="0 0 24 24"><path d="M12 1.500l3.200 6.900 7.500.9-5.
 // Each step waits for `on` and is skipped once the player has already done `until`.
 const COACH = [
   { on: 'guest', text: 'A guest! The slip shows a pita with kebab and tahini. Tap the pita basket to open a pita.', until: 'pita' },
-  { on: 'pita', text: 'Tap the tahini bowl. It goes into the pita with the ring around it.', until: 'top' },
+  { on: 'pita', text: 'Tap the tahini bowl. It goes into the pita with the yellow ring.', until: 'top' },
   { on: 'top', text: 'Now the meat. Tap the kebab tray to put it on the grill.', until: 'place' },
   { on: 'place', text: 'The ring fills as the side sears. Tap the meat to flip it when the ring reaches the green zone.', until: 'flip' },
   { on: 'flip', text: 'Now the second side. In the green zone, tap again and the meat goes straight into the pita.', until: 'stuffed' },
@@ -23,7 +23,8 @@ const COACH = [
 ];
 const ONCE = {
   flare: 'Flare-up! Fat caught fire. Tap the flames to splash water on them.',
-  'plate-order': 'This guest wants a plate. Tap the plates, then add the meat and salads from the slip.',
+  'plate-order': 'This guest wants a plate. Tap the plates, then add the meat and salads. They go to the dish with the yellow ring.',
+  drink: 'A soda on the slip? Tap the sodas and it flies straight to the guest.',
   dog: 'The dog wants your meat. Tap the dog before it steals from the board!',
 };
 
@@ -109,7 +110,7 @@ export class UI {
     });
     game.board.forEach((it) => {
       if (!it || it.busy) return; const p = this.project(it.mesh.position);
-      if (it.meats && it === game.dish) { c.beginPath(); c.ellipse(p.x, p.y, R * 1.3, R * 0.85, 0, 0, TAU); c.lineWidth = 2.5; c.strokeStyle = '#ffd98a'; c.stroke(); }
+      if (it.meats && it === game.dish) { c.beginPath(); c.ellipse(p.x, p.y, R * 1.3, R * 0.85, 0, 0, TAU); c.lineWidth = 6; c.strokeStyle = 'rgba(20,10,5,.55)'; c.stroke(); c.lineWidth = 3.5; c.strokeStyle = '#ffc94d'; c.stroke(); }
       // One pill under each item: a dot for every piece, and the doneness when it is a single steak.
       const all = meatsOf(it).filter((m) => !m.busy); if (!all.length) return;
       const avg = (m) => (m.sear[0] + m.sear[1]) / 2, done = (m) => (!MEATS[m.type].beef ? 'medium' : avg(m) < 0.88 ? 'rare' : avg(m) > 1.14 ? 'well' : 'medium');
@@ -139,6 +140,12 @@ export class UI {
       const pt = clamp(g.patience); g.bar.style.width = `${pt * 100}%`; g.bar.style.background = pt > 0.5 ? '#4f9d3a' : pt > 0.25 ? '#e79a1c' : '#d8321f'; g.el.classList.toggle('late', pt < 0.25);
       g.el.classList.toggle('ready', g.state === 'wait' && matchOrder(g.lines, game.board, win).length > 0);
     });
+  }
+
+  /** The arrow-key highlight: a frame around the thing that Enter will tap. */
+  cursor(b, t) {
+    const c = this.cx, g = 3 + Math.sin(t * 6) * 1.5; c.beginPath(); c.roundRect(b.l - g, b.t - g, b.w + 2 * g, b.h + 2 * g, 10);
+    c.lineWidth = 7; c.strokeStyle = 'rgba(10,8,8,.6)'; c.stroke(); c.lineWidth = 3.5; c.strokeStyle = '#fff'; c.stroke();
   }
 
   // ---- menus ----

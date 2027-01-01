@@ -60,12 +60,6 @@ test('steaks on one plate are paired with the doneness they were cooked to', () 
   const l = { type: 'plate', fill: [], meats: [{ type: 'newyork', doneness: 'well' }, { type: 'newyork', doneness: 'rare' }] };
   expect(R.dishQuality(l, dish('plate', [piece('newyork', 0.76, 0.76), piece('newyork', 1.28, 1.28)]))).toEqual([1, 1]);
 });
-test('a finished piece goes to the dish that an order wants it in', () => {
-  const kebab = piece('kebab', 1, 1), a = dish('plate', ['picanha']), b = dish('pita', []);
-  expect(R.dishFor(kebab, [a, b, null], [wants('pita', ['kebab'], 'tahini')])).toBe(b);
-  expect(R.dishFor(kebab, [a, b], [wants('plate', ['picanha', 'kebab'])])).toBe(a);
-  expect(R.dishFor(kebab, [a, b], [wants('plate', ['picanha'])])).toBe(null);
-});
 test('guests say what is wrong with a dish', () => {
   const l = [wants('pita', ['kebab'], 'tahini')];
   expect(R.hint(l, [dish('pita', ['kebab'])])).toBe('Add tahini');
@@ -75,6 +69,7 @@ test('guests say what is wrong with a dish', () => {
   expect(R.hint(l, [null])).toBe('');
   expect(R.hint([wants('plate', ['kebab', 'picanha'])], [dish('plate', ['kebab'])])).toBe('Where is the picanha?');
   expect(R.hint([wants('plate', ['kebab'])], [dish('pita', ['kebab'])])).toBe('On a plate, please');
+  expect(R.hint([{ ...wants('plate', ['kebab']), done: true }, { type: 'drink' }], [null])).toBe('And my soda?');
 });
 test('the filling and every piece add to the price', () => {
   const pay = (meats, ...fill) => R.payment([{ ...wants('plate', meats, ...fill), quality: 1 }], 1, 0);

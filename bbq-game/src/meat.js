@@ -168,13 +168,15 @@ export function makeDish(kind) {
     ball(lid, 0.138, crust, 0, 0.006, 0.09, 1, 0.13, 0.86); ball(lid, 0.126, crumb, 0, -0.003, 0.092, 1, 0.12, 0.86);
     return bake(p);
   }).clone());
+  const lay = () => { const n = meats.length, s = [0.74, 0.6, 0.5][n - 1]; meats.forEach((x, i) => { x.position.set((i - (n - 1) / 2) * 0.09, 0.03, 0.045 + (n === 3 && i === 1 ? 0.03 : 0)); x.rotation.set(0, n === 1 ? 1.1 : 0.25, 0); x.scale.setScalar(s); }); };
   g.userData = {
     h: plate ? 0.012 : 0.024,
     put(m, type) {
-      g.add(m); if (!plate) { m.position.set(0, 0.046, 0.012); m.rotation.set(0, Math.PI / 2, 0); m.scale.setScalar(INSIDE[type]); return; }
-      meats.push(m); const n = meats.length, s = [0.74, 0.6, 0.5][n - 1];
-      meats.forEach((x, i) => { x.position.set((i - (n - 1) / 2) * 0.09, 0.03, 0.045 + (n === 3 && i === 1 ? 0.03 : 0)); x.rotation.set(0, n === 1 ? 1.1 : 0.25, 0); x.scale.setScalar(s); });
+      g.add(m); meats.push(m); if (!plate) { m.position.set(0, 0.046, 0.012); m.rotation.set(0, Math.PI / 2, 0); m.scale.setScalar(INSIDE[type]); return; }
+      lay();
     },
+    /** Hand the last piece over to `to`, where it is in the world now. */
+    take(to) { const m = meats.pop(); to.attach(m); m.rotation.set(0, 0, 0); if (plate) lay(); },
     top(type) { if (!tops[type]) g.add((tops[type] = makeTop(type, plate))); },
     drop(type) { if (tops[type]) g.remove(tops[type]); delete tops[type]; },
   };

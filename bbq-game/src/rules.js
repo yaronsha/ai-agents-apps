@@ -123,19 +123,6 @@ export function dishQuality(line, dish, window) {
 }
 const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 1);
 
-/**
- * The dish a finished piece should go to by itself: one that some open order wants it in, and where it
- * is good enough for that order. `chosen` wins when it qualifies. Null leaves the piece on the board.
- */
-export function dishFor(piece, dishes, lines, window, chosen) {
-  const wanted = (d) => accepts(d, piece.type) && lines.some((l) => {
-    if (l.done || l.type !== d.type) return false;
-    const c = compare(l, d); if (c.noMeat.length || c.noFill.length || !c.meat.includes(piece.type)) return false;
-    return l.meats.some((m) => m.type === piece.type && meatQuality(piece, m, window) >= 0.65);
-  });
-  return [chosen, ...dishes].find((d) => d && wanted(d)) || null;
-}
-
 /** What to tell a player who tries to serve something that is not ready. Empty when nothing is close. */
 export function hint(lines, board) {
   for (const l of lines) {
@@ -147,7 +134,7 @@ export function hint(lines, board) {
     if (board.some((b) => b && b.type !== l.type && meatsOf(b).some((m) => need.includes(m.type)))) return l.type === 'pita' ? 'In a pita, please' : 'On a plate, please';
     if (mine.length) return `Where is the ${MEATS[need[0]].name.toLowerCase()}?`;
   }
-  return '';
+  return lines.every((l) => l.done || l.type === 'drink') ? 'And my soda?' : '';
 }
 
 /**
