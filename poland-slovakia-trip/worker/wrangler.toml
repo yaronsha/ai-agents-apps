@@ -1,0 +1,38 @@
+name = "poland-slovakia-trip"
+main = "src/index.ts"
+compatibility_date = "2026-10-01"
+# No public workers.dev address: the app reaches the worker only through the Pages Function's
+# service binding, behind the Cloudflare Access sign-in, so removing someone there locks them out.
+workers_dev = false
+
+# Every 15 minutes. The engine itself decides which sources are worth calling on each run.
+[triggers]
+crons = ["*/15 * * * *"]
+
+[[kv_namespaces]]
+binding = "TRIP_KV"
+# Create it in the Cloudflare account as "poland-slovakia-trip-TRIP_KV"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+[vars]
+# Public half of `npm run vapid`; the private half is the VAPID_PRIVATE_JWK secret.
+VAPID_PUBLIC_KEY = "REPLACE_WITH_VAPID_PUBLIC_KEY"
+# Which model runs news triage and "re-plan for me": "claude" or "openai". Each needs its own key below.
+AI_PROVIDER = "openai"
+CLAUDE_TRIAGE_MODEL = "claude-haiku-4-5"
+CLAUDE_REPLAN_MODEL = "claude-sonnet-5-5"
+OPENAI_TRIAGE_MODEL = "gpt-6-luna"
+OPENAI_REPLAN_MODEL = "gpt-6.1-terra"
+
+# Secrets (set with `npx wrangler secret put NAME`, or put them in .dev.vars for local dev):
+#   APP_TOKEN           shared code the app sends; the only lock until Cloudflare Access is set up
+#   ACCESS_TEAM_DOMAIN  e.g. myteam.cloudflareaccess.com; with ACCESS_AUD, only signed-in allowed emails get in
+#   ACCESS_AUD          the Access application's "Application Audience (AUD) Tag"
+#   VAPID_PRIVATE_JWK   private key JSON from `npm run vapid`
+#   VAPID_CONTACT       optional: "mailto:you@example.com" for push services; kept out of this public file
+#   ANTHROPIC_API_KEY   optional: news triage and "re-plan for me" when AI_PROVIDER = "claude"
+#   OPENAI_API_KEY      optional: the same when AI_PROVIDER = "openai"
+#   GOOGLE_MAPS_KEY     optional: live drive times (Routes API)
+#   RAPIDAPI_KEY        optional: flight status (AeroDataBox on RapidAPI)
+#   HEARTBEAT_URL       optional: a healthchecks.io ping URL (period 15 min, grace 30 min); it emails when
+#                       the cron stops running or a run fails or can't push, so silence never goes unnoticed

@@ -1,0 +1,50 @@
+{
+  "name": "סופת רעמים במורסקי אוקו",
+  "description": "Morskie Oko day. The forecast is clear until 08:05, then turns to thunderstorms at the lake for the middle of the day. Expect a warning by 09:00, one push two hours before the lake, and a yellow day.",
+  "start": "2027-05-24T06:00",
+  "end": "2027-05-24T13:00",
+  "events": [
+    {
+      "at": "2027-05-24T08:05",
+      "weather": {
+        "stops": [
+          "morskie-oko"
+        ],
+        "from": "2027-05-24T11:00",
+        "to": "2027-05-24T15:00",
+        "preset": "storm"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "noAlert": "weather:",
+      "before": "2027-05-24T08:05"
+    },
+    {
+      "alert": "weather:morskie-oko:storm",
+      "by": "2027-05-24T09:00",
+      "severity": "warning"
+    },
+    {
+      "push": "סופת רעמים",
+      "after": "2027-05-24T09:30",
+      "before": "2027-05-24T09:30"
+    },
+    {
+      "push": "תזכורת",
+      "after": "2027-05-24T08:00",
+      "before": "2027-05-24T08:00"
+    },
+    {
+      "day": "2027-05-24",
+      "status": "yellow"
+    },
+    {
+      "maxPushes": 2
+    }
+  ],
+  "screen": [
+    "סופת רעמים צפויה באגם מורסקי אוקו"
+  ]
+}

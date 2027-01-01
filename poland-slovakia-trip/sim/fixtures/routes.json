@@ -1,0 +1,154 @@
+{
+ "d22-nowytarg": {
+  "routes": [
+   {
+    "duration": "6997s",
+    "staticDuration": "6601s"
+   }
+  ]
+ },
+ "d23-dam": {
+  "routes": [
+   {
+    "duration": "2326s",
+    "staticDuration": "2194s"
+   }
+  ]
+ },
+ "d23-raft": {
+  "routes": [
+   {
+    "duration": "710s",
+    "staticDuration": "670s"
+   }
+  ]
+ },
+ "d23-zakopane": {
+  "routes": [
+   {
+    "duration": "3653s",
+    "staticDuration": "3446s"
+   }
+  ]
+ },
+ "d24-palenica": {
+  "routes": [
+   {
+    "duration": "1205s",
+    "staticDuration": "1137s"
+   }
+  ]
+ },
+ "d24-back": {
+  "routes": [
+   {
+    "duration": "1206s",
+    "staticDuration": "1138s"
+   }
+  ]
+ },
+ "d25-chapel": {
+  "routes": [
+   {
+    "duration": "370s",
+    "staticDuration": "349s"
+   }
+  ]
+ },
+ "d26-bachledka": {
+  "routes": [
+   {
+    "duration": "2697s",
+    "staticDuration": "2544s"
+   }
+  ]
+ },
+ "d26-strbske": {
+  "routes": [
+   {
+    "duration": "2569s",
+    "staticDuration": "2424s"
+   }
+  ]
+ },
+ "d27-dobsinska": {
+  "routes": [
+   {
+    "duration": "3353s",
+    "staticDuration": "3163s"
+   }
+  ]
+ },
+ "d27-levoca": {
+  "routes": [
+   {
+    "duration": "2808s",
+    "staticDuration": "2649s"
+   }
+  ]
+ },
+ "d27-sobota": {
+  "routes": [
+   {
+    "duration": "2125s",
+    "staticDuration": "2005s"
+   }
+  ]
+ },
+ "d27-back": {
+  "routes": [
+   {
+    "duration": "2015s",
+    "staticDuration": "1901s"
+   }
+  ]
+ },
+ "d28-lift": {
+  "routes": [
+   {
+    "duration": "1664s",
+    "staticDuration": "1570s"
+   }
+  ]
+ },
+ "d28-kezmarok": {
+  "routes": [
+   {
+    "duration": "1271s",
+    "staticDuration": "1199s"
+   }
+  ]
+ },
+ "d28-back": {
+  "routes": [
+   {
+    "duration": "2815s",
+    "staticDuration": "2656s"
+   }
+  ]
+ },
+ "d29-wieliczka": {
+  "routes": [
+   {
+    "duration": "9939s",
+    "staticDuration": "9376s"
+   }
+  ]
+ },
+ "d29-return": {
+  "routes": [
+   {
+    "duration": "1075s",
+    "staticDuration": "1014s"
+   }
+  ]
+ },
+ "d01-airport": {
+  "routes": [
+   {
+    "duration": "1044s",
+    "staticDuration": "985s"
+   }
+  ]
+ }
+}
