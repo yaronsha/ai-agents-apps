@@ -16,6 +16,24 @@ describe("strike list reader", () => {
     expect(s).toMatchObject({ date: "2027-01-29", mode: "train", from: "09:01", to: "17:00", url: "https://scioperi.example/1" });
   });
 
+  // As the live feed wrote it on 2027-01-01.
+  const item = (day: string, announced: string) => `<title>Data inizio: ${day} - Settore: Plurisettoriale - Rilevanza: Nazionale - Regione:  Italia - Provincia: Tutte</title>
+    <description>
+      Modalità: 1/2 FERROVIARIO 8 ORE: DALLE 9.00 ALLE 17.00 - 3/2 AEREO: 4 ORE: DALLE 10.00 ALLE 14.00
+      Data fine: ${day}
+      Data proclamazione: ${announced}
+      Data e ora ricezione: ${announced} 15:25
+    </description>
+    <link>https://scioperi.mit.gov.it</link>`;
+
+  it("reads the ministry's own layout", () => {
+    expect(read(item("01/02/2027", "21/12/2026"))).toMatchObject([{ date: "2027-02-01", mode: "all", from: "09:00", to: "17:00" }]);
+  });
+
+  it("does not take the day a strike was announced for the day of the strike", () => {
+    expect(read(item("10/02/2027", "28/01/2027"))).toEqual([]);
+  });
+
   it("covers every day of a two-day strike that the text names", () => {
     expect(read("<title>Sciopero generale nazionale 29/01/2027 - 30/01/2027</title>").map((s) => [s.date, s.mode])).toEqual([["2027-01-29", "all"], ["2027-01-30", "all"]]);
   });

@@ -131,7 +131,7 @@ export class World {
       case "scioperi.mit.gov.it":
         log("strikes");
         return rss(
-          this.happened("strike").map((e) => ({ title: e.strike.title, description: e.strike.description, url: "https://scioperi.mit.gov.it/mit2/public/scioperi", at: tripLocal(e.at) })),
+          this.happened("strike").map((e) => ({ title: e.strike.title, description: e.strike.description, url: "https://scioperi.mit.gov.it/scioperi", at: tripLocal(e.at) })),
         );
       case "feeds.meteoalarm.org":
         log("official");
