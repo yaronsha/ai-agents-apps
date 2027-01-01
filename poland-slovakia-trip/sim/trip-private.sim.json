@@ -1,0 +1,56 @@
+{
+  "lodgings": [
+    {
+      "id": "nt",
+      "name": "מלון בנובי טארג",
+      "lat": 49.482,
+      "lng": 20.03,
+      "checkIn": "2027-05-22",
+      "checkOut": "2027-05-23"
+    },
+    {
+      "id": "zk",
+      "name": "מלון בזקופנה",
+      "lat": 49.295,
+      "lng": 19.955,
+      "checkIn": "2027-05-23",
+      "checkOut": "2027-05-26"
+    },
+    {
+      "id": "sp",
+      "name": "מלון בשטרבסקה פלסו",
+      "lat": 49.119,
+      "lng": 20.063,
+      "checkIn": "2027-05-26",
+      "checkOut": "2027-05-29"
+    },
+    {
+      "id": "kr",
+      "name": "מלון בקרקוב",
+      "lat": 50.06,
+      "lng": 19.94,
+      "checkIn": "2027-05-29",
+      "checkOut": "2027-06-01"
+    }
+  ],
+  "flights": [
+    {
+      "id": "out",
+      "number": "SIM101",
+      "fromIata": "TLV",
+      "toIata": "KRK",
+      "departLocal": "2027-05-22T11:00",
+      "departUtcOffset": 3,
+      "labelHe": "תל אביב - קרקוב"
+    },
+    {
+      "id": "ret",
+      "number": "SIM102",
+      "fromIata": "KRK",
+      "toIata": "TLV",
+      "departLocal": "2027-06-01T15:10",
+      "departUtcOffset": 2,
+      "labelHe": "קרקוב - תל אביב"
+    }
+  ]
+}
