@@ -1,13 +1,13 @@
-// The Italian transport ministry's strike list, as RSS: the last 30 or so announcements. Free, no key.
-// The feed could not be opened from where this was written, so the reader does not count on any field:
-// it looks for dates, sectors and places anywhere in an item's text, and skips what it can't place.
+// The Italian transport ministry's strike list, as RSS: the last 20 or so announcements. Free, no key.
+// The reader does not count on any field: it looks for dates, sectors and places anywhere in an item's
+// text, and skips what it can't place. Only the dates of the announcement itself are cut out by name.
 // `npm run check:free` shows what it makes of the live feed.
 import type { Strike, StrikeMode } from "@trip/shared";
 import { fetchWithTimeout } from "./http";
 import { decode, tag } from "./rss";
 
-export const STRIKES_PAGE = "https://scioperi.mit.gov.it/mit2/public/scioperi";
-export const STRIKES_FEED = `${STRIKES_PAGE}/rss`;
+export const STRIKES_PAGE = "https://scioperi.mit.gov.it/scioperi";
+export const STRIKES_FEED = "https://scioperi.mit.gov.it/feed";
 
 const MONTHS = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
 const DATE = new RegExp(`(\\d{4})-(\\d{2})-(\\d{2})|(\\d{1,2})[/.](\\d{1,2})[/.](\\d{4})|(\\d{1,2})°? (${MONTHS.join("|")}) (\\d{4})`, "gi");
@@ -39,10 +39,11 @@ export function parseStrikes(xml: string, from: string, to: string): Strike[] {
   for (const [, item] of xml.matchAll(/<item[\s>]([\s\S]*?)<\/item>/g)) {
     // The publication date is not the strike's date.
     const text = decode(item.replace(/<pubDate>[\s\S]*?<\/pubDate>/g, "").replace(/<(link|guid)[^>]*>[\s\S]*?<\/\1>/g, "")).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    // When the strike was announced and when the ministry heard of it: during the trip these could pass for strike days.
+    const plan = text.replace(/Data (?:proclamazione|e ora ricezione):\s*[\d/.-]+/gi, "");
     if (/revocat|annullat/i.test(text) || !nearUs(text)) continue;
     const sector = SECTORS.find(([mode, re]) => re.test(text) && (mode !== "bus" || busNearUs(text)));
-    // Items also say when the strike was announced or reported; those dates come before the trip.
-    const dates = datesIn(text).filter((d) => d >= from && d <= to);
+    const dates = datesIn(plan).filter((d) => d >= from && d <= to);
     if (!sector || !dates.length) continue;
     const hours = text.match(/(?:dalle|ore)\s*(?:ore\s*)?(\d{1,2})[.:](\d{2})\s*(?:alle|-|–)\s*(?:ore\s*)?(\d{1,2})[.:](\d{2})/i);
     const link = tag(item, "link");
