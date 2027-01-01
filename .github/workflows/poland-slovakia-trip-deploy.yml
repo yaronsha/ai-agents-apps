@@ -1,0 +1,71 @@
+name: Deploy poland-slovakia-trip
+
+# Deploys the Worker and the PWA to Cloudflare, only from main and only after the CI workflow
+# passed there. It deploys the commit CI checked. It can also be run by hand, on main only.
+on:
+  workflow_run:
+    workflows: ["poland-slovakia-trip CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: poland-slovakia-trip-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    # A pull request's CI run, a red one and a manual run from another branch deploy nothing.
+    if: >-
+      github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: poland-slovakia-trip
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: poland-slovakia-trip/package-lock.json
+
+      # Hotel names and flight numbers are not in git (the repo is public).
+      # Fail instead of silently deploying the example data.
+      - name: Write trip-private.json from secret
+        env:
+          TRIP_PRIVATE_JSON: ${{ secrets.POLAND_SLOVAKIA_TRIP_PRIVATE_JSON }}
+        run: |
+          if [ -z "$TRIP_PRIVATE_JSON" ]; then
+            echo "::error::Repository secret POLAND_SLOVAKIA_TRIP_PRIVATE_JSON is not set"
+            exit 1
+          fi
+          printf '%s' "$TRIP_PRIVATE_JSON" > shared/src/trip-private.json
+          node -e 'JSON.parse(require("fs").readFileSync("shared/src/trip-private.json", "utf8"))'
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+      - name: Build app
+        run: npm run build -w app
+
+      # Creates the KV namespace, the push keys and the Pages project when they are missing.
+      # Secrets set by hand in Cloudflare (ACCESS_*, HEARTBEAT_URL, ...) are kept.
+      - name: Deploy worker and app
+        run: node scripts/deploy.mjs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          APP_TOKEN: ${{ secrets.POLAND_SLOVAKIA_APP_TOKEN }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GOOGLE_MAPS_KEY: ${{ secrets.GOOGLE_MAPS_KEY }}
+          RAPIDAPI_KEY: ${{ secrets.RAPIDAPI_KEY }}
