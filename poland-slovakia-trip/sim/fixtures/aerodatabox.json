@@ -1,0 +1,82 @@
+{
+ "out": [
+  {
+   "number": "SIM 101",
+   "status": "Expected",
+   "codeshareStatus": "IsOperator",
+   "isCargo": false,
+   "departure": {
+    "airport": {
+     "iata": "TLV"
+    },
+    "scheduledTime": {
+     "utc": "2027-05-22 08:00Z",
+     "local": "2027-05-22 11:00+03:00"
+    },
+    "revisedTime": {
+     "utc": "2027-05-22 08:00Z",
+     "local": "2027-05-22 11:00+03:00"
+    },
+    "terminal": "1",
+    "gate": "4",
+    "quality": [
+     "Basic",
+     "Live"
+    ]
+   },
+   "arrival": {
+    "airport": {
+     "iata": "KRK"
+    },
+    "quality": [
+     "Basic"
+    ]
+   },
+   "airline": {
+    "name": "Simulated Air",
+    "iata": "XX",
+    "icao": "XXX"
+   }
+  }
+ ],
+ "ret": [
+  {
+   "number": "SIM 102",
+   "status": "Expected",
+   "codeshareStatus": "IsOperator",
+   "isCargo": false,
+   "departure": {
+    "airport": {
+     "iata": "KRK"
+    },
+    "scheduledTime": {
+     "utc": "2027-06-01 13:10Z",
+     "local": "2027-06-01 15:10+02:00"
+    },
+    "revisedTime": {
+     "utc": "2027-06-01 13:10Z",
+     "local": "2027-06-01 15:10+02:00"
+    },
+    "terminal": "1",
+    "gate": "4",
+    "quality": [
+     "Basic",
+     "Live"
+    ]
+   },
+   "arrival": {
+    "airport": {
+     "iata": "TLV"
+    },
+    "quality": [
+     "Basic"
+    ]
+   },
+   "airline": {
+    "name": "Simulated Air",
+    "iata": "XX",
+    "icao": "XXX"
+   }
+  }
+ ]
+}

@@ -1,0 +1,87 @@
+{
+  "name": "פקק ותאונה בדרך למכרה המלח",
+  "description": "A long weekend Saturday with a timed ticket at the salt mine. The cars leave Štrbské Pleso at 08:30. At 06:20 the drive is 45% slower; at 06:40 a news site reports an accident on the Zakopianka; at 07:40 Google finds no route. Expect one urgent push for each change, the news triaged as urgent, an unrelated headline ignored, and a red day.",
+  "start": "2027-05-29T05:00",
+  "end": "2027-05-29T10:00",
+  "events": [
+    {
+      "at": "2027-05-29T06:20",
+      "traffic": {
+        "drive": "d29-wieliczka",
+        "slowerPct": 45
+      }
+    },
+    {
+      "at": "2027-05-29T06:40",
+      "news": {
+        "title": "Accident closes Zakopianka S7 towards Krakow near Myslenice",
+        "domain": "tvpworld.com",
+        "triage": {
+          "severity": "urgent",
+          "affectedDate": "2027-05-29",
+          "titleHe": "תאונה סוגרת את הזקופיאנקה לכיוון קרקוב",
+          "bodyHe": "לבדוק מסלול עוקף לפני היציאה ב-08:30."
+        }
+      }
+    },
+    {
+      "at": "2027-05-29T06:45",
+      "news": {
+        "title": "Krakow prepares for its summer concert season",
+        "domain": "krakowpost.com"
+      },
+      "note": "An unrelated headline that the model should ignore"
+    },
+    {
+      "at": "2027-05-29T07:40",
+      "traffic": {
+        "drive": "d29-wieliczka",
+        "closed": true
+      }
+    }
+  ],
+  "expect": [
+    {
+      "alert": "road:d29-wieliczka:slow",
+      "by": "2027-05-29T06:30",
+      "severity": "urgent"
+    },
+    {
+      "push": "ארוכה מהרגיל",
+      "after": "2027-05-29T06:20",
+      "before": "2027-05-29T06:30"
+    },
+    {
+      "alert": "news:",
+      "by": "2027-05-29T07:00",
+      "severity": "urgent"
+    },
+    {
+      "push": "זקופיאנקה",
+      "before": "2027-05-29T07:00"
+    },
+    {
+      "alert": "road:d29-wieliczka:noroute",
+      "by": "2027-05-29T07:45"
+    },
+    {
+      "push": "לא נמצא מסלול",
+      "before": "2027-05-29T07:45"
+    },
+    {
+      "visible": "road:d29-wieliczka:noroute",
+      "at": "2027-05-29T10:00"
+    },
+    {
+      "day": "2027-05-29",
+      "status": "red"
+    },
+    {
+      "maxPushes": 4
+    }
+  ],
+  "screen": [
+    "לא נמצא מסלול",
+    "תאונה סוגרת את הזקופיאנקה"
+  ]
+}

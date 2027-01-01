@@ -1,0 +1,78 @@
+{
+  "name": "שינוי שער, עיכוב וביטול בטיסה הביתה",
+  "description": "The flight home leaves Kraków on 1.6 at 15:10 (made-up flight number SIM102). Tracking starts 24 hours before: hourly, then every 15 minutes in the last 6 hours. At 18:00 the gate changes, at 09:20 the flight is 90 minutes late, at 11:40 it is cancelled. Expect one urgent push per change, the gate notice to stay until the cancellation replaces it, and a red last day.",
+  "start": "2027-05-31T14:00",
+  "end": "2027-06-01T14:00",
+  "events": [
+    {
+      "at": "2027-05-31T18:00",
+      "flight": {
+        "flight": "ret",
+        "gate": "7"
+      }
+    },
+    {
+      "at": "2027-06-01T09:20",
+      "flight": {
+        "flight": "ret",
+        "status": "Delayed",
+        "delayMin": 90
+      }
+    },
+    {
+      "at": "2027-06-01T11:40",
+      "flight": {
+        "flight": "ret",
+        "status": "Canceled"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "noAlert": "flight:ret",
+      "before": "2027-05-31T18:00"
+    },
+    {
+      "alert": "flight:ret:gate:7",
+      "by": "2027-05-31T19:00"
+    },
+    {
+      "push": "שער חדש",
+      "after": "2027-05-31T18:00",
+      "before": "2027-05-31T19:00"
+    },
+    {
+      "visible": "flight:ret:gate:7",
+      "at": "2027-06-01T11:30"
+    },
+    {
+      "alert": "flight:ret:delay90",
+      "by": "2027-06-01T09:30"
+    },
+    {
+      "push": "מתעכבת",
+      "after": "2027-06-01T09:20",
+      "before": "2027-06-01T09:30"
+    },
+    {
+      "alert": "flight:ret:cancel",
+      "by": "2027-06-01T11:45",
+      "severity": "urgent"
+    },
+    {
+      "push": "בוטלה",
+      "after": "2027-06-01T11:40",
+      "before": "2027-06-01T11:45"
+    },
+    {
+      "day": "2027-06-01",
+      "status": "red"
+    },
+    {
+      "maxPushes": 6
+    }
+  ],
+  "screen": [
+    "בוטלה"
+  ]
+}
