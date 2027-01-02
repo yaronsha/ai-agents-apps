@@ -13,6 +13,8 @@ export const NPC = {
   hesk: () => humanoid({ skin: '#8a5c42', hair: 'bun', hairC: '#8d877d', c1: '#5a5f6a', c2: '#3a352f', skirt: 0.8, skirtC: '#4a4f5a', scarf: '#2f7a6e', w: 0.95, waist: 1.05 }).finish(),
   villager1: () => humanoid({ skin: '#d1a07c', hair: 1, hairC: '#6d4a26', beard: 0.4, c1: '#7a5a32', c2: '#4a4438', skirt: 0.35, skirtC: '#6a4e2c', w: 1.05, m: 1.05, strap: 1 }).finish(),
   villager2: () => humanoid({ skin: '#a87152', hair: 'bun', hairC: '#2f211a', c1: '#6b3f4a', c2: '#43382f', skirt: 0.85, skirtC: '#5c4a3a', hood: '#5b5a48', w: 0.92, waist: 0.95 }).finish(),
+  tinker: () => humanoid({ skin: '#a06a48', hair: 1, hairC: '#3a2a20', beard: 0.7, c1: '#7c4a6a', c2: '#3f4a3a', c3: '#c9a24e', skirt: 0.55, skirtC: '#5f3a52', scarf: '#3f8a7c', lt: '#5a3a22', w: 1.1, m: 1.1, waist: 1.3, depth: 1.25, strap: 1 }).finish(),
+  child: () => { const r = humanoid({ skin: '#c48a66', hair: 'braid', hairC: '#8a5a2a', c1: '#8a6a34', c2: '#4a5040', skirt: 0.55, skirtC: '#74582c', scarf: '#b0503a', w: 0.84, m: 0.8, legs: 0.86, arms: 0.9, hk: 1.12 }).finish(); r.small = 0.72; return r; },
   corvane: () => HEROES.corvane.build(), odrun: () => HEROES.odrun.build(),
 };
 const husk = (o) => () => { const r = humanoid({ body: 1, bodyMat: 'husk', topMat: 'husk', legMat: 'husk', skin: '#a08d78', c1: '#8c7a68', c2: '#7d6d5d', c3: '#96836f', boots: false, sleeves: false, faceless: 1, glowEyes: 'glowT', skirt: 0.5, ragged: 1, skirtC: '#4b4436', w: 0.95, m: 0.85, waist: 0.8, arms: 1.1, jaw: 0.5, lt: '#4a3a2a', ...o }); GEAR.cleaver(r); return r.finish(); };

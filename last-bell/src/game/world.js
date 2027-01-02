@@ -5,22 +5,21 @@ import { Kit, PROPS, forest, scatter, rockGeo, reeds } from '../gfx/build.js';
 import { motes } from '../gfx/fx.js';
 import { surf, U } from '../gfx/mat.js';
 import { rng, vnoise } from '../util.js';
+import { footprints, rot } from './solid.js';
+import { SIDE } from './side.js';
 
-// Solid footprints: number = circle radius, [halfWidth, halfDepth] = box, list of [dx, dz, r] = several circles.
-const SOLID = { cottage: [3.5, 2.8], belltower: [2.5, 2.5], well: 1.2, stall: [1.6, 1], cart: 1.3, barrel: 0.45, crate: 0.65, lantern: 0.18, fence: [2, 0.15], arch: 'arch', wall: [2.6, 0.5], column: 0.8, statue: 1.15, campfire: 0.7, tent: 1.6, monolith: 0.8, deadbell: 2.2, furnace: [2.6, 1.8], crucible: 2.3, anvil: 0.6, moulds: [[0, 0, 0.9], [2, 0, 0.9], [4, 0, 1]], icicles: 1.5, roots: 1.5, boat: 1, spire: 9, chain: 0 };
 const LIGHTS = { lantern: [[0.65, 2.3, 0], '#ffb45a', 14], campfire: [[0, 0.5, 0], '#ff8a3a', 26, 'fire'], furnace: [[0, 1.3, 2.6], '#ff6a22', 60, 'fire'], crucible: [[0, 3.3, 0], '#ff7a2a', 50], cottage: [[0, 2, 3.6], '#ffb45a', 14], monolith: [[0, 2.6, 1], '#5fe8d0', 12], spire: [[0, 14, 14], '#5fe8d0', 120] };
 
 export function buildWorld(L, q) {
-  const S = new THREE.Scene(), g = new Ground(L), W = { scene: S, ground: g, solids: [], lights: [], fires: [], upd: [] }, rot = (x, z, a) => [x * Math.cos(a) + z * Math.sin(a), -x * Math.sin(a) + z * Math.cos(a)];
+  const S = new THREE.Scene(), g = new Ground(L), W = { scene: S, ground: g, solids: [], lights: [], fires: [], upd: [] };
   const circ = (x, z, r, tall) => W.solids.push({ x, z, r, tall }), box = (x, z, hw, hd, a, tall) => W.solids.push({ x, z, hw, hd, c: Math.cos(a), s: Math.sin(a), R: Math.hypot(hw, hd), tall }); W.box = box;
-  const keep = [], pads = (L.pads = []); const kit = new Kit();
+  W.solids.push(...footprints(L)); const keep = [], pads = (L.pads = []); const kit = new Kit();
   for (const [n, x, z, ry, o = {}] of L.props) {
-    let y = g.height(x, z); const s = n === 'statue' && L.id === 'spire' ? 1.4 : 1; if (n === 'dock') y = L.water.y + 0.45; if (n === 'boat') y = Math.max(y, L.water.y) - 0.06; kit.push(x, y, z, ry, s); PROPS[n](kit, o); kit.pop(); const c = SOLID[n];
-    if (c === 'arch') { const w = (o.w ?? 5) / 2 + 0.6; for (const k of [-w, w]) { const [a, b] = rot(k, 0, ry); circ(x + a, z + b, 0.95, 1); } } else if (typeof c === 'number' && c) circ(x, z, c * s * (n === 'deadbell' ? (o.s ?? 3.4) / 3.4 : 1), n === 'spire' || n === 'statue'); else if (Array.isArray(c) && Array.isArray(c[0])) c.forEach(([a, b, r]) => { const [p, t] = rot(a, b, ry); circ(x + p, z + t, r); }); else if (c) box(x, z, c[0], c[1], ry, n === 'cottage' || n === 'belltower' || n === 'furnace');
+    let y = g.height(x, z); const s = n === 'statue' && L.id === 'spire' ? 1.4 : 1; if (n === 'dock') y = L.water.y + 0.45; if (n === 'boat') y = Math.max(y, L.water.y) - 0.06; kit.push(x, y, z, ry, s); PROPS[n](kit, o); kit.pop();
     const l = LIGHTS[n]; if (l && !o.off) { const [a, b] = rot(l[0][0], l[0][2], ry), p = new THREE.Vector3(x + a, y + l[0][1], z + b); W.lights.push({ p, c: o.glow === 'glowI' ? '#8cc4ff' : l[1], k: l[2] }); if (l[3]) W.fires.push({ p: n === 'furnace' ? new THREE.Vector3(x + rot(0, 1.9, ry)[0], y + 0.6, z + rot(0, 1.9, ry)[1]) : p.clone().setY(y + 0.2), s: 1.1 }); }
     keep.push([x, z, n === 'cottage' || n === 'furnace' ? 5.5 : n === 'spire' ? 14 : n === 'belltower' ? 4 : 2.6]); if (['cottage', 'belltower', 'well', 'statue', 'furnace', 'column'].includes(n)) pads.push([x, z, n === 'cottage' ? 3.9 : n === 'belltower' ? 2.8 : 1.3]);
   }
-  for (const [x, z] of L.bells) { keep.push([x, z, 3]); circ(x + 0.85, z, 0.4); circ(x - 0.85, z, 0.4); pads.push([x, z, 1.9]); } for (const k in L.items) keep.push([L.items[k].x, L.items[k].z, 3]); for (const n of L.npcs) keep.push([n.x, n.z, 2]);
+  for (const [x, z] of L.bells) { keep.push([x, z, 3]); circ(x + 0.85, z, 0.4); circ(x - 0.85, z, 0.4); pads.push([x, z, 1.9]); } for (const k in L.items) keep.push([L.items[k].x, L.items[k].z, 3]); for (const n of [...L.npcs, ...(SIDE[L.id]?.people ?? [])]) keep.push([n.x, n.z, 2]); for (const e of SIDE[L.id]?.errands ?? []) for (const t of e.steps) for (const [x, z] of t.at) keep.push([x, z, 2.5]);
   S.add(kit.build()); g.textures(); const tm = g.mesh(); S.add(tm);
   // vegetation and rocks
   const r = rng(L.seed * 31), clear = (x, z, m = 0) => keep.every(([a, b, c]) => Math.hypot(a - x, b - z) > c + m), trees = {}; const lim = g.half - 3;

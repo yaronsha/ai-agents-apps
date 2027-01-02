@@ -1,5 +1,5 @@
 // Keyboard, mouse and gamepad, read into one state object per frame.
-const KEYS = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', KeyD: 'right', ArrowLeft: 'camL', ArrowRight: 'camR', ShiftLeft: 'run', ShiftRight: 'run', Space: 'roll', KeyE: 'use', KeyF: 'heavy', KeyQ: 'special', KeyR: 'toll', KeyH: 'heal', Tab: 'lock', Digit1: 'h1', Digit2: 'h2', Digit3: 'h3', Escape: 'pause', KeyP: 'pause', KeyK: 'skills', Enter: 'use' };
+const KEYS = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', KeyD: 'right', ArrowLeft: 'camL', ArrowRight: 'camR', ShiftLeft: 'run', ShiftRight: 'run', Space: 'roll', KeyE: 'use', KeyF: 'heavy', KeyQ: 'special', KeyR: 'toll', KeyH: 'heal', Tab: 'lock', Digit1: 'h1', Digit2: 'h2', Digit3: 'h3', Escape: 'pause', KeyP: 'pause', KeyK: 'skills', KeyI: 'pack', KeyJ: 'pack', KeyC: 'sneak', Digit4: 'i1', Digit5: 'i2', Digit6: 'i3', Digit7: 'i4', Enter: 'use' };
 export class Input {
   constructor(el) {
     this.el = el; this.held = {}; this.hit = {}; this.mx = 0; this.my = 0; this.wheel = 0; this.pad = {}; this.sens = 1; this.inv = false;

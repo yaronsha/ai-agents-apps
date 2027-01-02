@@ -22,6 +22,8 @@ export function locomote(st, v, ph, t, o = {}) {
   Object.assign(run, { oy: -0.05 * a + abs(s) * 0.055 * a, hp: [lean * 0.5, s * 0.13 * a, 0], tL: [-s * r - 0.16 * a, 0, 0.02], tR: [s * r - 0.16 * a, 0, -0.02], kL: [0.15 + max(0, c) * 1.45 * a + max(0, -s) * 0.15, 0, 0], kR: [0.15 + max(0, -c) * 1.45 * a + max(0, s) * 0.15, 0, 0], aL: [max(0, -s) * 0.4 * a - 0.1, 0, 0], aR: [max(0, s) * 0.4 * a - 0.1, 0, 0] });
   add(run, 'ch', lean * 0.7, -s * 0.24 * a); add(run, 'hd', -lean, s * 0.1 * a); const arm = o.arm ?? 1; add(run, 'sL', s * 0.6 * a * arm, 0, 0.04); add(run, 'sR', -s * 0.6 * a * arm, 0, -0.04); add(run, 'eL', -0.45 * a * arm); add(run, 'eR', -0.4 * a * arm); return mix(idle, run, min(1, v * 2.2));
 }
+/** Bends any standing pose into a low creep. */
+export function crouch(p, k = 1) { const o = { ...p, oy: (p.oy ?? 0) - 0.27 * k }, add = (j, x) => { const q = p[j] ?? [0, 0, 0]; o[j] = [q[0] + x * k, q[1], q[2]]; }; add('hp', 0.22); add('ch', 0.3); add('hd', -0.42); add('tL', -0.95); add('tR', -0.95); add('kL', 1.25); add('kR', 1.25); add('aL', -0.5); add('aR', -0.5); return o; }
 export function strafe(p, side) { p.tL = [p.tL[0], 0, 0.07 + side * 0.25]; p.tR = [p.tR[0], 0, -0.07 + side * 0.25]; return p; }
 export function quadWalk(v, ph, t, o = {}) {
   const b = sin(t * 2) * 0.5 + 0.5, a = min(v, 1.5), g = a > 0.8 ? 0.45 : PI, leg = (p) => [-sin(p) * 0.85 * a, max(0, cos(p)) * 1.2 * a]; const [l1, k1] = leg(ph), [l2, k2] = leg(ph + g), [l3, k3] = leg(ph + PI), [l4, k4] = leg(ph + PI + g);
