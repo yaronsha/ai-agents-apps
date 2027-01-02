@@ -1,0 +1,23 @@
+{
+  "name": "last-bell",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5199",
+    "build": "vite build",
+    "preview": "vite preview --port 5198",
+    "test": "node test/levels.test.mjs",
+    "playtest": "node test/playtest.mjs",
+    "test:ui": "node test/ui.mjs",
+    "test:story": "node test/story.mjs"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "vite": "^8.4.6",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}
