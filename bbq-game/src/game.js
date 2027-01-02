@@ -6,12 +6,11 @@ import { makeMeat, makeSide, makeDish, makeTop } from './meat.js';
 import { makePerson } from './people.js';
 import { slotPos, zoneOf, GRATE_Y } from './grill.js';
 import { audio } from './audio.js';
+import { L, SPOTS, BOARD } from './layout.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-export const SPOTS = [0.42, 1.12, 1.82, 2.52].map((x) => V(x, 0, -1.4));
 const PARTY = [[0.75, -3.3], [1.45, -3.65], [2.15, -3.3], [2.75, -3.6], [1.1, -2.85], [1.8, -2.75], [2.55, -2.8], [0.2, -2.9]].map(([x, z]) => V(x, 0, z));
 const DOOR = V(4.0, 0, -2.0), INSIDE = V(5.6, 0, -2.0);
-export const BOARD = { y: 0.845, z: -0.36, x0: 0.36, x1: 2.24 };
 const isReady = (b) => !!b && !b.busy && !b.meats?.some((m) => m.busy);
 const rand = (a, b) => a + Math.random() * (b - a), pick = (a) => a[(Math.random() * a.length) | 0];
 
@@ -44,6 +43,15 @@ export class Game {
     this.tweens = []; this.slots.fill(null); this.flares.fill(0); this.board = []; this.guests = []; this.party = []; this.dog.beg = 0;
   }
   removeGuest(g) { this.scene.remove(g.p.g); this.ui.dropGuest(g); }
+
+  /** The phone was turned: finish every move at once and put everything in its new place. */
+  relayout() {
+    for (let n = 0; n < 9 && this.tweens.length; n++) this.stepTweens(9);
+    this.slots.forEach((it, i) => it && it.mesh.position.copy(this.meatPos(i, it)));
+    this.board.forEach((it, i) => { if (it) { it.mesh.position.copy(this.boardPos(i)); it.mesh.position.y += it.mesh.userData.h || 0.01; } });
+    for (const g of this.guests) { if (g.state === 'wait' || g.state === 'pay') g.p.g.position.copy(g.spot); else if (g.state === 'enter') g.path = [V(g.spot.x, 0, -2.0), g.spot.clone()]; }
+    if (this.dogState.s === 'beg') this.dog.g.position.set(L.beg[0], 0, L.beg[1]);
+  }
 
   // ---- moving things ----
   fly(o, to, { dur = 0.35, arc = 0.35, spin = 0, done, kill, scale } = {}) {
@@ -152,7 +160,7 @@ export class Game {
     if (it !== this.dish) { this.active = it; audio.play('side'); return; }
     if (it.meats.length) return this.unstuff(it);
     if (it.fill.length) return this.ui.pop('Tap a filling again to take it out', it.mesh.position, 'good');
-    this.board[i] = null; this.fly(it.mesh, V(0.82, 0.95, 0.82), { kill: true, scale: 0.4 }); audio.play('side');
+    this.board[i] = null; this.fly(it.mesh, V(...L.home), { kill: true, scale: 0.4 }); audio.play('side');
   }
   toss(i, fromBoard = false) {
     const list = fromBoard ? this.board : this.slots, it = list[i]; if (!it) return;
@@ -250,7 +258,7 @@ export class Game {
     for (const g of [...this.guests]) {
       if (g.state === 'enter') { if (this.walk(g, dt, 2.4)) { g.state = 'wait'; audio.play('bell'); this.ui.addGuest(g); this.ui.event('guest'); if (g.lines[0].type === 'plate') this.ui.event('plate-order'); else if (g.lines[1]) this.ui.event('drink'); } }
       else if (g.state === 'wait') {
-        this.turn(g.p.g, Math.atan2(-0.9 - g.spot.x * 0.6, 5), dt);
+        this.turn(g.p.g, L.tall ? Math.atan2(L.cx - g.spot.x, 5) : Math.atan2(-0.9 - g.spot.x * 0.6, 5), dt);
         g.patience -= (dt / g.max) * calm; g.sulk -= dt;
         if (g.sulk <= 0) g.p.setMood(g.patience > 0.62 ? 'happy' : g.patience > 0.38 ? 'ok' : g.patience > 0.17 ? 'bored' : 'angry');
         if (g.patience < 0.17 && Math.random() < dt * 1.4) this.fx.steam(g.p.worldHead(V(0, 0, 0)));
@@ -302,7 +310,7 @@ export class Game {
     if (canSteal && s.s !== 'fed' && s.s !== 'beg' && s.s !== 'come' && s.s !== 'run') { this.steal -= dt; if (this.steal <= 0 && this.board.some((b) => R.meatsOf(b).length)) { this.dogState = { s: 'come' }; return; } }
     if (s.s === 'idle') { D.wag += (0.6 - D.wag) * dt; this.turn(D.g, s.a ?? -1.1, dt); if ((s.t -= dt) <= 0) this.dogState = { s: 'go', to: pick([V(3.15, 0, -1.0), V(3.2, 0, -2.4), V(3.0, 0, -0.75), V(4.9, 0, -2.0), V(3.3, 0, -1.7)]) }; }
     else if (s.s === 'go') { if (go(s.to, 1.1)) this.dogState = { s: 'idle', t: rand(4, 9), a: rand(-1.6, -0.3) }; }
-    else if (s.s === 'come') { if (go(V(2.78, 0, -0.42), 1.7)) { this.dogState = { s: 'beg', t: 4.2 }; D.beg = 1; audio.play('bark'); this.ui.event('dog'); } }
+    else if (s.s === 'come') { if (go(V(L.beg[0], 0, L.beg[1]), 1.7)) { this.dogState = { s: 'beg', t: 4.2 }; D.beg = 1; audio.play('bark'); this.ui.event('dog'); } }
     else if (s.s === 'beg') {
       this.turn(D.g, -1.5, dt); D.wag = 1.8;
       if ((s.t -= dt) <= 0) {

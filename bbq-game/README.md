@@ -20,6 +20,9 @@ Open `play.html` in a browser. It is one self-contained file: no server, no down
 - Tap flames to put them out. Tap the dog before it steals from the board. Burnt meat goes to the dog.
 - Lose three guests and the night is over.
 
+On a phone, hold it upright or sideways. Upright has its own layout, with everything in one column. Both thumbs work at
+once, a tap that just misses counts for the nearest thing, and the graphics get simpler if the phone cannot keep up.
+
 Keys: arrows and `Enter` reach everything. Shortcuts: `1`-`6` meat, `Q` pita, `A` plate, `W E R T Y` fillings, `U` soda, `Z X C V` guests, `Space` fire and dog, `P` pause, `M` sound, `N` music.
 
 ## Develop
@@ -36,6 +39,7 @@ Needs [Bun](https://bun.sh).
 | `src/rules.js` | Cooking, quality, orders and payment. Pure functions, tested. |
 | `src/levels.js` | Nights, guest types and upgrades. Balance the game here. |
 | `src/game.js` | One night: guests, grill, board, dog, flare-ups. |
+| `src/layout.js` | Where things stand on a wide screen and on an upright phone, and the camera for the phone. |
 | `src/world.js`, `grill.js`, `meat.js`, `people.js` | The 3D models, all built in code. |
 | `src/ui.js`, `style.css` | HUD, order slips, menus. |
 | `src/audio.js` | Synthesised sound effects. |

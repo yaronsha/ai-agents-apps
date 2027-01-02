@@ -2,9 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>BBQ game</title>
-<meta name="claude:search" content="A 3D browser cooking game set on a city balcony at night. You grill kebabs, steaks, chicken and sausages on a three-burner gas grill, flip each piece at the right moment, and serve guests before they lose patience and leave. Six nights, upgrades, an endless mode and a dog that steals meat. A time-management restaurant game in the style of Falafel King.">
+<meta name="claude:search" content="A 3D browser cooking game set on a city balcony at night. You grill kebabs, steaks, chicken and sausages on a three-burner gas grill, flip each piece at the right moment, and serve guests before they lose patience and leave. Six nights, upgrades, an endless mode and a dog that steals meat. It plays on a computer and on a phone, held upright or sideways, by touch, mouse or keyboard. A time-management restaurant game in the style of Falafel King.">
 <style>/*CSS*/</style>
 </head>
 <body data-phase="menu">
@@ -26,7 +26,7 @@
     <h1>Balcony BBQ</h1>
     <p id="intro"></p>
     <button type="button" id="play" class="main" data-i="0">Light the grill</button>
-    <div class="row"><button type="button" class="music">Music on</button><button type="button" class="sound">Sound on</button></div>
+    <div class="row"><button type="button" class="music">Music on</button><button type="button" class="sound">Sound on</button><button type="button" id="full" hidden>Full screen</button></div>
   </div>
   <div class="cards">
     <h2>Nights</h2>
@@ -42,10 +42,11 @@
   <div class="row"><button type="button" class="music">Music on</button><button type="button" class="sound">Sound on</button></div>
   <div class="row"><button type="button" id="quality">Graphics: full</button></div>
   <dl class="keys">
-    <div><dt>Move the highlight, tap</dt><dd>Arrows, Enter</dd></div>
-    <div><dt>Meat trays</dt><dd>1 to 6</dd></div><div><dt>Pita, plate, soda</dt><dd>Q A U</dd></div><div><dt>Tahini and salads</dt><dd>W E R T Y</dd></div>
-    <div><dt>Serve a guest, left to right</dt><dd>Z X C V</dd></div><div><dt>Put out fire, shoo the dog</dt><dd>Space</dd></div>
-    <div><dt>Music, sound</dt><dd>N, M</dd></div>
+    <div class="tp"><dt>Flip meat, then take it off</dt><dd>Tap it</dd></div><div class="tp"><dt>Put out fire, shoo the dog</dt><dd>Tap it</dd></div>
+    <div class="kb"><dt>Move the highlight, tap</dt><dd>Arrows, Enter</dd></div>
+    <div class="kb"><dt>Meat trays</dt><dd>1 to 6</dd></div><div class="kb"><dt>Pita, plate, soda</dt><dd>Q A U</dd></div><div class="kb"><dt>Tahini and salads</dt><dd>W E R T Y</dd></div>
+    <div class="kb"><dt>Serve a guest, left to right</dt><dd>Z X C V</dd></div><div class="kb"><dt>Put out fire, shoo the dog</dt><dd>Space</dd></div>
+    <div class="kb"><dt>Music, sound</dt><dd>N, M</dd></div>
     <div><dt>Move a piece to another burner</dt><dd>Drag it</dd></div><div><dt>Change the heat</dt><dd>Tap or drag a knob</dd></div>
   </dl>
 </section>

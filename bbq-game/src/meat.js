@@ -183,20 +183,22 @@ export function makeDish(kind) {
   return g;
 }
 
-export function makeTray(type, i) {
-  const g = new THREE.Group();
+/** `big` is for phones: one line, as large as the sign allows. */
+export function makeTray(type, big) {
+  const g = new THREE.Group(), pan = new THREE.Group(); g.add(pan);
   const black = mat('#101113', 0.35);
-  rbox(g, 0.43, 0.02, 0.36, 0.008, black, 0, 0.01, 0);
-  for (const [w, d, x, z] of [[0.43, 0.015, 0, 0.175], [0.43, 0.015, 0, -0.175], [0.015, 0.36, 0.21, 0], [0.015, 0.36, -0.21, 0]]) box(g, w, 0.05, d, black, x, 0.035, z);
+  rbox(pan, 0.43, 0.02, 0.36, 0.008, black, 0, 0.01, 0);
+  for (const [w, d, x, z] of [[0.43, 0.015, 0, 0.175], [0.43, 0.015, 0, -0.175], [0.015, 0.36, 0.21, 0], [0.015, 0.36, -0.21, 0]]) box(pan, w, 0.05, d, black, x, 0.035, z);
+  bake(pan);
   const n = type === 'kebab' || type === 'chorizo' ? 3 : 3;
   for (let k = 0; k < n; k++) {
     const m = makeMeat(type); m.position.set((k - 1) * 0.115, 0.05 + k * 0.012, -0.03); m.rotation.set(0.1, rr(-0.15, 0.15), 0.12); m.scale.setScalar(0.82); g.add(m);
   }
   const info = MEATS[type];
-  sign(g, [info.he, info.name], 0.35, 0, 0.13, 0.17);
+  sign(g, [info.he, info.name], big ? 0.43 : 0.35, 0, 0.13, 0.17, big);
   return g;
 }
-export function makeSideStand(type) {
+export function makeSideStand(type, big) {
   const g = new THREE.Group();
   if (type === 'pita') {
     const basket = new THREE.MeshStandardMaterial({ map: oak(2, 1, [30, 45, 42]), roughness: 0.9 });
@@ -204,20 +206,20 @@ export function makeSideStand(type) {
     for (let i = 0; i < 5; i++) { const p = makeSide('pita'); p.position.set(Math.cos(i * 2.2) * 0.06, 0.1 + i * 0.022, Math.sin(i * 2.2) * 0.05 - 0.02); p.rotation.set(rr(-0.2, 0.2), i, rr(-0.2, 0.2)); g.add(p); }
   } else if (type === 'plate') for (let i = 0; i < 6; i++) { const p = makeDish('plate'); p.position.y = 0.012 + i * 0.017; g.add(p); }
   else for (const [x, z] of [[-0.09, -0.08], [0.09, -0.08], [0, 0.03]]) { const b = makeSide('drink'); b.position.set(x, 0, z); b.scale.setScalar(1.08); g.add(b); }
-  sign(g, [SIDES[type].he, SIDES[type].name], 0.3, 0, 0.12, 0.19);
+  bake(g); sign(g, [SIDES[type].he, SIDES[type].name], big ? 0.4 : 0.3, 0, 0.12, 0.19, big);
   return g;
 }
 /** A bowl of one filling on the counter. */
-export function makeTopStand(type) {
+export function makeTopStand(type, big) {
   const g = new THREE.Group(), b = new THREE.Group();
   cyl(b, 0.13, 0.085, 0.07, C.bowl, 0, 0.035, 0, 0, 0, 0, 28); add(b, new THREE.TorusGeometry(0.128, 0.008, 8, 32), C.bowl, 0, 0.07, 0, Math.PI / 2);
   const h = new THREE.Group(); heap(h, type, 0.115, { salad: 75, pickles: 26, onion: 60, matbucha: 46 }[type]); h.position.y = 0.066; b.add(h);
   if (type === 'tahini') { cyl(b, 0.045, 0.045, 0.006, C.oil, 0, 0.099, 0); for (let i = 0; i < 9; i++) box(b, 0.012, 0.004, 0.007, C.herb, Math.cos(i * 2.4) * 0.06, 0.097, Math.sin(i * 2.4) * 0.05, 0, i); }
-  g.add(bake(b)); sign(g, [TOPS[type].he, TOPS[type].name], 0.27, 0, 0.1, 0.115);
+  g.add(bake(b)); sign(g, [TOPS[type].he, TOPS[type].name], big ? 0.36 : 0.27, 0, 0.1, 0.115, big);
   return g;
 }
-function sign(g, lines, w, x, y, z) {
-  const t = label(lines, { w: 320, h: 128, sizes: [66, 40], bg: '#1a1512' });
-  const m = add(g, new THREE.PlaneGeometry(w, w * 0.4), new THREE.MeshStandardMaterial({ map: t, roughness: 0.7, emissive: '#fff', emissiveMap: t, emissiveIntensity: 0.35 }), x, y - 0.07, z + 0.035, -0.75);
+function sign(g, lines, w, x, y, z, big) {
+  const name = lines[1].replace(' cut', ''), t = big ? label([name], { w: 320, h: 96, sizes: [Math.min(74, 500 / name.length)], bg: '#1a1512' }) : label(lines, { w: 320, h: 128, sizes: [66, 40], bg: '#1a1512' });
+  const m = add(g, new THREE.PlaneGeometry(w, w * (big ? 0.3 : 0.4)), new THREE.MeshStandardMaterial({ map: t, roughness: 0.7, emissive: '#fff', emissiveMap: t, emissiveIntensity: 0.35 }), x, y - 0.07, z + 0.035, -0.75);
   m.castShadow = false;
 }

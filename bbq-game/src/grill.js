@@ -1,15 +1,15 @@
 // The three-burner gas grill with its open lid, ridged grates and red-striped knobs.
 import * as THREE from 'three';
 import { mat, box, rbox, cyl, rod, add, bake, NOISE } from './kit.js';
-import { label } from './textures.js';
+import { L } from './layout.js';
 
-export const GX = -1.35, GRATE_Y = 1.035;
-export const slotPos = (i) => new THREE.Vector3(GX + ((i % 6) - 2.5) * 0.285, GRATE_Y, i < 6 ? -0.4 : -0.02);
+export const GRATE_Y = 1.035;
+export const slotPos = (i) => new THREE.Vector3(L.grillX + ((i % 6) - 2.5) * 0.285, GRATE_Y, L.grillZ + (i < 6 ? -0.4 : -0.02));
 export const zoneOf = (i) => ((i % 6) / 2) | 0;
 
 export function buildGrill(scene) {
-  const root = new THREE.Group(); root.position.set(GX, 0, 0); scene.add(root);
-  const g = new THREE.Group(); root.add(g);
+  const root = new THREE.Group(); scene.add(root);
+  const g = new THREE.Group(), lid = new THREE.Group(); root.add(g, lid);
   const black = mat('#141416', 0.42, 0.35), body = mat('#1b1c1e', 0.55, 0.25), iron = mat('#191818', 0.6, 0.55), steel = mat('#cfc8bd', 0.22, 0.95);
   const W = 1.78;
   // cabinet
@@ -34,19 +34,19 @@ export function buildGrill(scene) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE} varying vec3 vP;`)
       .replace('#include <color_fragment>', 'float n=fbm(vP*vec3(9.,7.,9.));float up=smoothstep(1.3,1.95,vP.y+n*.3);diffuseColor.rgb*=mix(1.35,.16,up)*(.6+.8*n);');
   };
-  add(g, curve(0), bronze); add(g, curve(0.035), black);
+  add(lid, curve(0), bronze); add(lid, curve(0.035), black);
   for (const s of [-1, 1]) {
     const sh = new THREE.Shape(); sh.moveTo(0.5, 1.08);
     for (let i = 0; i <= 12; i++) { const [z, y] = prof(i / 12); sh.lineTo(-z + 0.03, y); }
     sh.lineTo(0.66, 1.98); sh.lineTo(0.62, 1.6); sh.lineTo(0.56, 1.3); sh.closePath();
     const eg = new THREE.ExtrudeGeometry(sh, { depth: 0.035, bevelEnabled: false }); eg.rotateY(Math.PI / 2);
-    add(g, eg, black, s * (W / 2) - 0.0175, 0, 0);
-    box(g, 0.05, 0.1, 0.12, black, s * (W / 2 - 0.02), 1.97, -0.72);
+    add(lid, eg, black, s * (W / 2) - 0.0175, 0, 0);
+    box(lid, 0.05, 0.1, 0.12, black, s * (W / 2 - 0.02), 1.97, -0.72);
   }
-  rod(g, [-W / 2 + 0.03, 1.99, -0.68], [W / 2 - 0.03, 1.99, -0.68], 0.02, steel, 14);
+  rod(lid, [-W / 2 + 0.03, 1.99, -0.68], [W / 2 - 0.03, 1.99, -0.68], 0.02, steel, 14);
   // upper rack
-  for (let i = 0; i < 6; i++) rod(g, [-0.86, 1.3, -0.72 - i * 0.03], [0.86, 1.3, -0.72 - i * 0.03], 0.005, iron, 5);
-  bake(g);
+  for (let i = 0; i < 6; i++) rod(lid, [-0.86, 1.3, -0.72 - i * 0.03], [0.86, 1.3, -0.72 - i * 0.03], 0.005, iron, 5);
+  bake(g); bake(lid);
 
   // ridged grates
   const n = 38, bars = new THREE.InstancedMesh(new THREE.BoxGeometry(0.022, 0.03, 0.8), iron, n), M = new THREE.Matrix4();
@@ -91,6 +91,8 @@ export function buildGrill(scene) {
 
   return {
     root, knobs, panel, bedHeat: bed.uniforms.heat.value,
+    // In the upright layout the grill stands in front of the guests, so the open lid would hide them.
+    arrange() { root.position.set(L.grillX, 0, L.grillZ); lid.visible = !L.tall; },
     update(t, heats, levels, dt) {
       bed.uniforms.t.value = t;
       bed.uniforms.heat.value.set(heats[0], heats[1], heats[2]);

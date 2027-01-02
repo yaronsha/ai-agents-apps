@@ -4,6 +4,7 @@ import { MEATS, SIDES, TOPS, meatsOf, DONENESS, BURNT, TAKE_AT, HEAT, matchOrder
 import { NIGHTS, ENDLESS, UPGRADES } from './levels.js';
 import { audio } from './audio.js';
 import { slotPos } from './grill.js';
+import { L } from './layout.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
@@ -75,7 +76,7 @@ export class UI {
   // ---- messages ----
   pop(text, pos, kind) { const e = el('div', `pop ${kind}`); e.textContent = text; $('pops').append(e); this.floaters.push({ e, p: pos.clone(), t: 0 }); }
   toast(text) { const t = $('toast'); t.textContent = text; t.classList.remove('on'); void t.offsetWidth; t.classList.add('on'); }
-  tip(text, time) { const c = $('coach'); clearTimeout(this.tipT); c.classList.toggle('on', !!text); if (text) c.textContent = text; if (time) this.tipT = setTimeout(() => this.tip(null), time * 1000); }
+  tip(text, time) { const c = $('coach'); clearTimeout(this.tipT); c.classList.toggle('on', !!text); c.classList.toggle('dog', text === ONCE.dog); if (text) c.textContent = text; if (time) this.tipT = setTimeout(() => this.tip(null), time * 1000); }
   event(name) {
     if (this.coach >= 0) {
       this.did.add(name); const i = COACH.findIndex((c) => !this.did.has(c.until)), c = COACH[i];
@@ -90,6 +91,8 @@ export class UI {
     for (const f of this.floaters) { f.t += dt; const p = this.project(f.p); f.e.style.transform = `translate(${p.x}px,${p.y - 34 - f.t * 46}px) translate(-50%,-50%) scale(${Math.min(1, 0.5 + f.t * 5)})`; f.e.style.opacity = Math.min(1, (1.25 - f.t) * 3); if (f.t > 1.25) f.e.remove(); }
     this.floaters = this.floaters.filter((f) => f.t <= 1.25);
     if (game.phase !== 'play') return;
+    // Upright, the order slips fill the top, so messages go across the guests' shirts.
+    if (L.tall) document.body.style.setProperty('--msg', `${this.project(new THREE.Vector3(L.cx, 0.86, -0.6)).y.toFixed()}px`);
     const s0 = this.project(slotPos(6)).x, s1 = this.project(slotPos(7)).x, R = clamp((s1 - s0) * 0.43, 11, 46), win = game.window, TAU = Math.PI * 2, A = (v) => -Math.PI / 2 + (Math.min(v, BURNT) / BURNT) * TAU;
     game.slots.forEach((it, i) => {
       if (!it || it.busy) return;
@@ -128,7 +131,7 @@ export class UI {
       g.p.worldHead(v); v.y += 0.3; const p = this.project(v); g.sx = p.x - g.dims[0] / 2; g.sy = p.y - g.dims[1];
     }
     // On narrow screens the slips do not fit side by side, so every second one moves up a row.
-    const from = ws.length ? Math.min(ws[0].sx, this.w * 0.42) : 0, two = ws.reduce((n, g) => n + g.dims[0] + 6, 0) > this.w - from;
+    const from = ws.length ? Math.min(ws[0].sx, this.w * 0.42) : 0, two = !L.tall && ws.reduce((n, g) => n + g.dims[0] + 6, 0) > this.w - from;
     for (const row of two ? [ws.filter((_, i) => i % 2 === 0), ws.filter((_, i) => i % 2)] : [ws]) {
       let right = 0; for (const g of row) { g.sx = Math.max(g.sx, right + 6); right = g.sx + g.dims[0]; }
       let left = this.w; for (const g of [...row].reverse()) { g.sx = Math.min(g.sx, left - 6 - g.dims[0]); left = g.sx; }

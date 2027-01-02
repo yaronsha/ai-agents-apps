@@ -222,7 +222,7 @@ export function buildWorld(scene) {
   scene.add(table);
 
   // prep counter in front of the cook
-  const counter = new THREE.Group();
+  const counter = new THREE.Group(); // 0.9 is the middle of its depth
   const top = mat('#ab9a83', 0.38);
   rbox(counter, 6.4, 0.06, 0.72, 0.015, top, 0, 0.88, 0.9); box(counter, 6.4, 0.85, 0.6, mat('#dfe1e2', 0.5), 0, 0.43, 0.94);
   scene.add(bake(counter));
@@ -261,6 +261,15 @@ export function buildWorld(scene) {
 
   return {
     lamp, speaker,
+    /** The upright layout: a shorter table, a deep counter for three rows, and no light in the living room, which is out of view. */
+    arrange(tall) {
+      table.position.x = tall ? -0.16 : 0; table.scale.x = tall ? 0.9 : 1;
+      counter.position.set(tall ? 1.1 : 0, 0, tall ? 0.15 : 0); counter.scale.z = tall ? 1.68 : 1;
+      lamp.position.set(tall ? 1.5 : 0.9, 4.6, tall ? 2.3 : 1.7); lamp.target.position.set(tall ? 1.1 : 0.1, 0.8, tall ? 0.1 : -1.1);
+      task.position.set(tall ? 1.1 : -1.35, 3.1, tall ? 1.74 : 1.1); task.target.position.set(tall ? 1.1 : -1.35, 1, tall ? 0.44 : -0.2);
+      speaker.position.set(tall ? -0.28 : -0.1, 0, tall ? -1.7 : -1.05); bowl.position.set(tall ? 2.62 : 3.05, 0, -0.95);
+      room.visible = room2.visible = !tall;
+    },
     apply(up) {
       lights.visible = !!up.lights; glow.intensity = up.lights ? 9 : 0;
       speaker.visible = !!up.speaker; bowl.visible = !!up.bowl;

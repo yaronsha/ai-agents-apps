@@ -1,10 +1,12 @@
-:root{--paper:#f3e8d2;--ink:#231713;--night:#171013;--red:#e8371f;--stone:#cbb894}
+:root{--safe:env(safe-area-inset-bottom,0px);--paper:#f3e8d2;--ink:#231713;--night:#171013;--red:#e8371f;--stone:#cbb894}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%}
-body{margin:0;overflow:hidden;background:var(--night);color:var(--paper);color-scheme:dark;font:16px/1.45 Rubik,system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overscroll-behavior:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;overflow:hidden;background:var(--night);color:var(--paper);color-scheme:dark;font:16px/1.45 Rubik,system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 #view,#rings{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
-#rings,#pops{pointer-events:none}
+#rings,#pops,#slips{pointer-events:none}
+/* Clipped, or a slip near the edge makes a phone zoom the whole page out when it is turned. */
+#slips,#pops{position:fixed;inset:0;overflow:hidden}.slip{pointer-events:auto}
 h1,h2,.he,#money,#clock,.main,#r-stats dd{font-family:Karantina,Rubik,sans-serif;font-weight:700}
 h1,h2,p,dl,dd{margin:0}
 button{font:500 16px/1.2 Rubik,sans-serif;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
@@ -38,7 +40,7 @@ body:not([data-phase=play]):not([data-phase=pause]) #bar,body:not([data-phase=pl
 .slip b{display:block;font-size:14px;line-height:1.3;white-space:nowrap;text-align:left}
 .lines{display:flex;gap:3px}
 .line{position:relative;display:block;width:46px;height:46px}.line:has(>.well){width:58px;padding-left:6px}
-.line img{width:46px;height:46px;display:block}
+.line img{width:46px;height:46px;display:block;pointer-events:none}
 .line.dish{width:auto;height:auto;min-width:64px;font-size:11.5px;line-height:13px;font-weight:500;text-align:left}.line.dish img{width:64px;height:58px;object-fit:cover;margin:auto}.line small{display:block;font-size:11.5px;font-weight:700}
 .fill i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;border:1px solid #0004}
 .fill .tahini{background:#f7edcf}.fill .salad{background:linear-gradient(90deg,#6fae3c 50%,#dd3323 50%)}.fill .pickles{background:#8d9a2c}.fill .onion{background:#c04a93}.fill .matbucha{background:#c92f12}
@@ -113,4 +115,18 @@ h1{font-size:clamp(40px,5vw,64px);line-height:1;margin:.22em 0 .1em;text-shadow:
 }
 @media(max-height:480px) and (min-width:600px){.slip b{display:none}.he{font-size:84px}#money{font-size:30px}#clock{font-size:34px}#bar{padding-top:4px}.line,.line img{width:32px;height:32px}.slip b{font-size:12px;line-height:1.1}.line em{font-size:9px;line-height:11px}.line.done::after{left:11px;top:4px;width:8px;height:15px}.rate{height:32px}.panel{padding:14px;gap:8px}.panel h2{font-size:34px}#r-stars i{width:38px}.keys{display:none}#coach{font-size:14px;line-height:1.3;padding:7px 10px;top:62px;width:38vw}#toast{top:52px}}
 @media(max-width:760px),(max-height:480px){.line.dish{width:auto;height:auto;min-width:44px;line-height:11px}.line.dish img{width:46px;height:38px}.line small{font-size:10px}.fill{display:flex;gap:2px;height:11px;align-items:center}.fill span{display:none}.fill i{width:10px;height:10px;margin:0}}
+/* An upright phone: money, clock and buttons on one line, the goal under it, then a row of four slips. */
+.tall #bar{grid-template-columns:auto 1fr auto;gap:4px 10px;padding-bottom:16px}.tall #till{display:contents}.tall #money{font-size:32px;min-width:58px}.tall #clock{font-size:34px;justify-self:center;grid-area:1/2}.tall #right{gap:8px;grid-area:1/3}.tall #hearts i{width:20px}
+.tall #track{grid-area:2/1/3/4;height:8px;margin-right:8px}.tall #goal i{width:18px;margin:-10px 0 0 -11px}
+.tall #combo{top:calc(max(10px,env(safe-area-inset-top)) + 58px);left:0;right:0;text-align:center;font-size:13px;line-height:16px}
+.tall .slip{max-width:calc((100vw - 30px)/4);padding:4px 5px 6px}.tall .slip b{font-size:12px;overflow:hidden;text-overflow:ellipsis}.tall .lines{gap:0}
+.tall .line{width:22px;height:40px;flex:none}.tall .line img{width:22px;height:40px;object-fit:cover}.tall .line.done::after{left:6px;top:8px;width:9px;height:17px}
+.tall .line.dish{width:auto;height:auto;min-width:48px;flex:1 1 auto;font-size:11px;line-height:12px}.tall .line.dish img{width:50px;height:40px;margin:0 auto}.tall .line small{font-size:11px;line-height:12px}.tall .line.dish.done::after{left:20px}
+.tall .fill{display:flex;gap:3px;height:15px;align-items:center}.tall .fill span{display:none}.tall .fill i{width:13px;height:13px;margin:0}
+.tall .rate{height:40px}.tall .rate svg{width:15px}.tall .say{font-size:13px}
+.tall #coach{top:auto;bottom:calc(100% - var(--msg,50%));left:12px;right:12px;width:auto;font-size:15px;line-height:1.35;padding:9px 14px;text-align:center}
+.tall #coach.dog{right:104px}
+.tall #toast{top:auto;bottom:calc(100% - var(--msg,50%));font-size:17px;padding:8px 14px;border-radius:6px;background:#120b0ee8;z-index:1}
+@media(pointer:coarse){.kb{display:none!important}.night{min-height:44px}}
+@media(pointer:fine){.tp{display:none!important}}
 @media(prefers-reduced-motion:reduce){.bump,.slip.late,#clock.low,body.hit::after{animation:none}}
