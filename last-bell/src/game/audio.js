@@ -1,7 +1,7 @@
 // All music and sound is synthesised live with Web Audio. Scores are generated from a mode, a tempo and a short original motif per chapter.
 const MODES = { dorian: [0, 2, 3, 5, 7, 9, 10], aeolian: [0, 2, 3, 5, 7, 8, 10], lydian: [0, 2, 4, 6, 7, 9, 11], phrygian: [0, 1, 3, 5, 7, 8, 10] };
 const SCORES = {
-  title: { root: 50, mode: 'dorian', bpm: 60, motif: [0, 4, 3, 1, 2, -2, 0], pad: 0.5, harp: 0.5, bell: 0.35 }, vale: { root: 55, mode: 'dorian', bpm: 76, motif: [0, 2, 4, 3, 5, 4, 1, 2], pad: 0.4, harp: 0.7, bell: 0.12 }, fen: { root: 48, mode: 'aeolian', bpm: 58, motif: [0, -1, 2, 1, -3, 0], pad: 0.6, harp: 0.35, bell: 0.2 },
+  title: { root: 50, mode: 'dorian', bpm: 60, motif: [0, 4, 3, 1, 2, -2, 0], pad: 0.5, harp: 0.5, bell: 0.35 }, vale: { root: 55, mode: 'dorian', bpm: 76, motif: [0, 2, 4, 3, 5, 4, 1, 2], pad: 0.4, harp: 0.7, bell: 0.12 }, lamps: { root: 52, mode: 'dorian', bpm: 66, motif: [0, 4, 2, 5, 4, 1, 0], pad: 0.55, harp: 0.8, bell: 0.28 }, tide: { root: 57, mode: 'dorian', bpm: 92, motif: [0, 4, 5, 4, 2, 3, 1, 4], pad: 0.4, harp: 0.85, bell: 0.15 }, war: { root: 45, mode: 'aeolian', bpm: 84, motif: [0, 0, 3, 2, 0, -2, 0], pad: 0.75, harp: 0.25, bell: 0.3 }, fen: { root: 48, mode: 'aeolian', bpm: 58, motif: [0, -1, 2, 1, -3, 0], pad: 0.6, harp: 0.35, bell: 0.2 },
   pass: { root: 52, mode: 'aeolian', bpm: 64, motif: [4, 2, 0, 3, 1, -1], pad: 0.55, harp: 0.45, bell: 0.3 }, forge: { root: 43, mode: 'phrygian', bpm: 84, motif: [0, 1, 0, 3, 2, 1], pad: 0.55, harp: 0.25, bell: 0.15, drum: 0.35 }, spire: { root: 50, mode: 'lydian', bpm: 62, motif: [0, 3, 4, 6, 5, 2, 1], pad: 0.6, harp: 0.5, bell: 0.45 },
 };
 const hz = (m) => 440 * 2 ** ((m - 69) / 12), R = (a, b) => a + Math.random() * (b - a);

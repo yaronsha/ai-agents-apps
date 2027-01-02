@@ -1,9 +1,11 @@
-// The five chapters as plain data (no rendering code, so the tests can check them in Node).
+// The chapters as plain data (no rendering code, so the tests can check them in Node).
 // Path nodes are [x, z, height, half-width]. North is -Z.
 const face = (x, z, cx, cz) => Math.atan2(cx - x, cz - z);
 const home = (x, z, cx, cz, o) => ['cottage', x, z, face(x, z, cx, cz), o];
 
-export const LEVELS = [
+import { LOWLAMP, TIDEWICK, LONGSTAIR } from './levels2.js';
+
+const BASE = [
   {
     id: 'tallowmere', name: 'Tallowmere', sub: 'Chapter One', size: 300, seed: 11, music: 'vale',
     intro: ['In Orrowen, seven bells were cast to hold back the Hush: a silence that empties people and leaves them walking.', 'For three hundred years the bells were rung at dusk. This autumn, one after another, they stopped.', 'Only the village of Tallowmere still keeps the hour.'],
@@ -87,7 +89,7 @@ export const LEVELS = [
   },
   {
     id: 'undercroft', name: 'The Undercroft', sub: 'Chapter Four', size: 300, seed: 51, music: 'forge',
-    intro: ['Beneath Greywhistle lies the Undercroft, where the seven bells were poured.', 'Its fires were banked a century ago, and only one old founder stayed behind to sweep the ash.', 'Tonight every furnace is lit, and nobody is at the bellows.'],
+    intro: ['Below Lowlamp, behind the low door, lies the Undercroft, where the seven bells were poured.', 'Its fires were banked a century ago, and only one old founder stayed behind to sweep the ash.', 'Tonight every furnace is lit, and nobody is at the bellows.'],
     terrain: { wallH: 40, wallW: 16, ridge: 0.6, bump: 0.9, rise: 0.2 }, lakes: [[-24, 76, 13, 12], [26, 72, 13, 12], [-32, -62, 15, 13], [33, -96, 15, 13]], lava: { y: -2.1, low: -7.2 }, cave: { y: 34, color: '#4b3f3a' },
     paths: [[[0, 126, 6, 9], [0, 98, 4, 12], [0, 60, 2, 21], [0, 26, 0.5, 11], [0, -6, -6, 9], [0, -38, 0.5, 11], [0, -86, 2, 28]], [[0, 60, 2, 15], [-58, 50, 3, 14]], [[0, 60, 2, 15], [58, 54, 3, 14]]],
     plazas: [[0, 60, 15], [0, -86, 20], [-58, 50, 7], [58, 54, 7]], pal: { g1: '#3a302b', g2: '#4a3d35', path: '#5d4f47', rock: '#54463f', pathTex: 'cobble', groundTex: 'dirt' },
@@ -103,7 +105,7 @@ export const LEVELS = [
     quests: [
       { id: 'q1', type: 'kill', group: 'a', text: 'Fight through to the casting hall' },
       { id: 'q2', type: 'kill', group: 'b', text: 'Break the siege at the west sluice' },
-      { id: 'q3', type: 'talk', npc: 'odrun', text: 'Speak with the old founder', lines: [['Odrun', 'Ha! Living people. Wipe your feet. No, don’t, it’s all ash.'], ['Maren', 'Ysmere Vaunt. Where is she?'], ['Odrun', 'Gone up the Spire with the last clapper. I taught her to pour bronze, you know. Or she taught me. One of those has worn away.'], ['Corvane', 'Everyone keeps saying that.'], ['Odrun', 'It’s the bells, lad. They don’t push the Hush away for nothing. They pay it. One small memory for every stroke, from everyone in earshot.'], ['Maren', '…All of us. Every dusk.'], ['Odrun', 'Every dusk. Turn that wheel, and its twin, and the fire will drain from the causeway. I’m coming too. I’ve swept enough.']], done: [['unlock', 'odrun']], hint: 'Press 3 for Odrun. Left click throws embers; hold right click for a ward that turns blows aside.' },
+      { id: 'q3', type: 'talk', npc: 'odrun', text: 'Speak with the old founder', lines: [['Odrun', 'Ha! Living people. Wipe your feet. No, don’t, it’s all ash.'], ['Maren', 'Ysmere Vaunt. Where is she?'], ['Odrun', 'Gone to the Spire, over the water, with the last clapper. I taught her to pour bronze, you know. Or she taught me. One of those has worn away.'], ['Corvane', 'Everyone keeps saying that.'], ['Odrun', 'It’s the bells, lad. They don’t push the Hush away for nothing. They pay it. One small memory for every stroke, from everyone in earshot.'], ['Maren', '…All of us. Every dusk.'], ['Odrun', 'Every dusk. Turn that wheel, and its twin, and the fire will drain from the causeway. I’m coming too. I’ve swept enough.']], done: [['unlock', 'odrun']], hint: 'Press 3 for Odrun. Left click throws embers; hold right click for a ward that turns blows aside.' },
       { id: 'q4', type: 'interact', items: ['v1', 'v2'], text: 'Turn both sluice wheels to drain the causeway', done: [['lava'], ['open', 'g1']] },
       { id: 'q5', type: 'reach', x: 0, z: -78, r: 18, text: 'Cross the drained causeway', done: [['spawn', 'boss']] },
       { id: 'q6', type: 'kill', group: 'boss', text: 'Bring down the Castling', hint: 'Its shell cracks when it slams. Strike while it kneels.', lines: [['Odrun', 'That was the eighth bell. The one she could not bear to finish. She gave it legs so it could leave.'], ['Maren', 'What did the bells take from her, Odrun?'], ['Odrun', 'Her daughter’s name. She came to me weeping, and by the time she’d crossed the yard she’d forgotten why.']], done: [['win']] }],
@@ -136,6 +138,13 @@ export const LEVELS = [
     shards: [[10, 92], [-54, 66], [-34, 12], [18, -18], [-26, -96]], jars: [[-6, 96], [-28, 70], [-54, 26], [16, 4], [20, -80]],
   },
 ];
+
+const [vale, fen, pass, forge, spire] = BASE, ALL = ['maren', 'corvane', 'odrun'];
+const NUM = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'];
+vale.heroes = fen.heroes = ['maren']; pass.heroes = forge.heroes = ['maren', 'corvane']; spire.heroes = ALL;
+export const LEVELS = [vale, fen, pass, LOWLAMP, forge, TIDEWICK, LONGSTAIR, spire].map((L, i) => ({ ...L, sub: `Chapter ${NUM[i]}` }));
+/** Where the five chapters of the first release sit in the list now, for saves made with it. */
+export const OLD_ORDER = [0, 1, 2, 4, 7];
 
 export const ENDINGS = {
   ring: { title: 'The Bell That Was Rung', text: ['Maren rang the seventh bell once, with both hands.', 'The Hush went out of Orrowen like water from a field. The husks sat down where they stood, and blinked, and asked for bread.', 'It cost one memory from everyone who heard it. Nobody has ever agreed on what it was.', 'In Tallowmere they keep a book now, and write in it at dusk. The first line, in an old woman’s hand, is a name: Linnet.'] },

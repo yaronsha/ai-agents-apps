@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { surf, glowMat, patch, U } from './mat.js';
 import { leafTexture } from './tex.js';
+import { PROPS2 } from './props2.js';
 import { rng, fbm, vnoise, smooth, clamp } from '../util.js';
 
 export const MATS = {
@@ -10,6 +11,7 @@ export const MATS = {
   cobble: () => surf('cobble', { scale: 0.18, bump: 0.05 }), wood: () => surf('wood', { scale: 0.45, bump: 0.02 }), thatch: () => surf('thatch', { scale: 0.45, bump: 0.05 }), plaster: () => surf('plaster', { scale: 0.3, bump: 0.02 }),
   bronze: () => surf('metal', { scale: 0.5, metal: 0.95, bump: 0.01, rough: 0.8 }), iron: () => surf('metal', { scale: 0.6, metal: 0.8, bump: 0.015, rough: 1.1 }), cloth: () => surf('cloth', { scale: 0.35, bump: 0.005, side: THREE.DoubleSide }), bark: () => surf('bark', { scale: 0.3, bump: 0.06 }),
   glowA: () => glowMat('#ffb45a', 4), glowT: () => glowMat('#4fe0c8', 3), glowI: () => glowMat('#a8dcff', 2.4), glowR: () => glowMat('#ff5a1e', 5), ice: () => surf('snow', { scale: 0.3, bump: 0.03, rough: 0.35 }), clay: () => surf('clay', { scale: 0.5, bump: 0.03 }),
+  salt: () => surf('rock', { scale: 0.2, bump: 0.035, rough: 0.7 }), tile: () => surf('brick', { scale: 0.55, bump: 0.06 }), crystal: () => surf('snow', { scale: 0.3, bump: 0.03, rough: 0.28, glow: '#7a2c1c' }), ashlar: () => surf('brick', { scale: 0.2, bump: 0.04 }),
 };
 const tc = new THREE.Color();
 export function tint(g, color, ao) {
@@ -121,3 +123,4 @@ export const PROPS = {
   icicles(k) { const r = rng(4); for (let i = 0; i < 12; i++) k.add('ice', '#bfe0f5', new THREE.ConeGeometry(r.range(0.2, 0.55), r.range(1, 3.6), 6), r.range(-1.5, 1.5), 0.7, r.range(-1.5, 1.5), r.range(-0.35, 0.35), r(), r.range(-0.35, 0.35)); },
   roots(k) { const r = rng(6); for (let i = 0; i < 6; i++) { const a = i * 1.05; k.add('bark', '#54443a', new THREE.TorusGeometry(r.range(1, 2), 0.2, 7, 14, Math.PI), Math.cos(a) * 1.3, -0.3, Math.sin(a) * 1.3, 0, a, 0); } },
 };
+Object.assign(PROPS, PROPS2);
