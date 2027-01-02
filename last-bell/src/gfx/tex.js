@@ -17,6 +17,7 @@ const KINDS = {
   metal: (u, v) => { const a = fbm(u * 12, v * 12, 5, 61, 12), [d] = cells(u * 14, v * 14, 14, 3); return [0.4 + a * 0.25 - smooth(0.35, 0, d) * 0.06, a * 0.5 + d * 0.5, fbm(u * 5, v * 5, 4, 8, 5), 0.32 + a * 0.4]; },
   cloth: (u, v) => { const wv = (Math.sin(u * 402.12) * Math.sin(v * 402.12)) * 0.5 + 0.5, a = fbm(u * 8, v * 8, 4, 71, 8); return [0.4 + wv * 0.05 + a * 0.2, wv * 0.4 + a * 0.6, a, 0.95]; },
   leather: (u, v) => { const [, e] = cells(u * 40, v * 40, 40, 9), a = fbm(u * 10, v * 10, 4, 81, 10); const c = smooth(0, 0.25, e); return [0.3 + a * 0.28 + c * 0.1, c * 0.5 + a * 0.5, a, 0.62 + a * 0.25]; },
+  mail: (u, v) => { const N = 26, y = v * N, row = Math.floor(y), x = u * N + (row % 2) * 0.5, d = Math.hypot((x % 1) - 0.5, (y % 1) - 0.5), k = smooth(0.17, 0.02, Math.abs(d - 0.36)), a = fbm(u * 6, v * 6, 3, 17, 6); return [0.14 + k * 0.38 + a * 0.1, k, a, 0.5 - k * 0.12]; },
   clay: (u, v) => { const w = fbm(u * 8, v * 8, 3, 91, 8) * 0.6; const [, e, id] = cells(u * 7 + w * 0.01, v * 7, 7, 12); const cr = smooth(0, 0.05, e), n = fbm(u * 30, v * 30, 4, 19, 30); return [(0.25 + n * 0.3 + id * 0.1) * (0.3 + 0.7 * cr), cr * 0.7 + n * 0.3, 1 - cr, 0.9]; },
   bark: (u, v) => { const a = ridge(fbm(u * 18, v * 3, 5, 101, [18, 3])), b = vnoise(u * 90, v * 22, 5); return [0.16 + a * 0.4 + b * 0.14, a * 0.8 + b * 0.2, fbm(u * 3, v * 3, 2, 4, 3), 0.95]; },
   skin: (u, v) => { const a = fbm(u * 6, v * 6, 3, 111, 6), b = vnoise(u * 140, v * 140, 2, 140); return [0.46 + a * 0.07 + b * 0.03, b, a, 0.6]; },
